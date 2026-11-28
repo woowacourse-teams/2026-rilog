@@ -42,25 +42,31 @@ const other = (blockId: string): DragSource => ({ kind: 'other', blockId });
 const multi = (...blockIds: string[]): DragSource => ({ kind: 'multi', blockIds });
 
 describe('resolveImageRowDrop 블록 내부', () => {
-	it('위쪽 40%와 아래쪽 20%만 상하 드롭을 받고 가운데 40%에는 가이드가 없다', () => {
-		expect(resolveImageRowDrop(250, 339, other('zz'), layout)).toEqual({
-			targetId: 'p2',
-			direction: 'top',
-			insertIndex: 3,
-		});
-		expect(resolveImageRowDrop(250, 340, other('zz'), layout)).toBeNull();
-		expect(resolveImageRowDrop(250, 379, other('zz'), layout)).toBeNull();
-		expect(resolveImageRowDrop(250, 380, other('zz'), layout)).toEqual({
-			targetId: 'p2',
-			direction: 'bottom',
-			insertIndex: 4,
-		});
-	});
+	it.each([other('p1'), multi('p1', 'img1')])(
+		'$kind 소스는 문단의 전체 너비와 에디터 좌우 100px까지 위·아래 절반으로 판정한다',
+		(source) => {
+			for (const x of [0, 130, 250, 370, 500]) {
+				expect(resolveImageRowDrop(x, 349, source, layout)).toEqual({
+					targetId: 'p2',
+					direction: 'top',
+					insertIndex: 3,
+				});
+				expect(resolveImageRowDrop(x, 350, source, layout)).toEqual({
+					targetId: 'p2',
+					direction: 'bottom',
+					insertIndex: 4,
+				});
+			}
+			expect(resolveImageRowDrop(-1, 349, source, layout)).toBeNull();
+			expect(resolveImageRowDrop(501, 350, source, layout)).toBeNull();
+			expect(resolveImageRowDrop(0, 49, source, layout)).toBeNull();
+		},
+	);
 
-	it('그 외 블록은 좌우 25% 영역에서 가이드선이 없고 상하로 폴백하지 않는다', () => {
-		expect(resolveImageRowDrop(110, 320, standalone('img1'), layout)).toBeNull();
-		expect(resolveImageRowDrop(390, 320, standalone('img1'), layout)).toBeNull();
-		expect(resolveImageRowDrop(176, 320, standalone('img1'), layout)).not.toBeNull();
+	it('단독·열 이미지도 문단 좌우에서 상하로 놓을 수 있다', () => {
+		expect(resolveImageRowDrop(110, 320, standalone('img1'), layout)?.direction).toBe('top');
+		expect(resolveImageRowDrop(390, 375, columnImage('x', 'row3'), layout)?.direction).toBe('bottom');
+		expect(resolveImageRowDrop(500, 50, standalone('img1'), layout)).toBeNull();
 	});
 
 	it('단독 이미지 좌우에는 단독/열 이미지만 놓을 수 있다', () => {
@@ -275,8 +281,12 @@ describe('resolveImageRowDrop 블록 외부', () => {
 		});
 	});
 
-	it('좌우 바깥에서 그 외 블록 높이이거나 X 조합이면 가이드선이 없다', () => {
-		expect(resolveImageRowDrop(60, 50, standalone('img2'), layout)).toBeNull();
+	it('좌우 바깥에서는 문단의 상하 드롭을 받고 이미지·이미지행의 금지된 조합은 거부한다', () => {
+		expect(resolveImageRowDrop(60, 50, standalone('img2'), layout)).toEqual({
+			targetId: 'p1',
+			direction: 'bottom',
+			insertIndex: 1,
+		});
 		expect(resolveImageRowDrop(60, 150, other('p1'), layout)).toBeNull();
 		expect(resolveImageRowDrop(440, 450, standalone('img1'), layout)).toBeNull();
 	});

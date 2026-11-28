@@ -155,6 +155,49 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await enableWriteAccess(page);
 	});
 
+	test('문단 핸들로 셋째 문단의 왼쪽 아래에 놓으면 가이드 위치로 이동하고 실행 취소된다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		const originalOrder = ['첫째 문단', '둘째 문단', '셋째 문단'];
+		await page.keyboard.insertText(originalOrder[0]);
+		for (const text of originalOrder.slice(1)) {
+			await page.keyboard.press('Enter');
+			await page.keyboard.insertText(text);
+		}
+		const editor = page.locator('.post-write-blocknote');
+		const paragraphs = editor.locator('.bn-block-content[data-content-type="paragraph"]');
+		await expect(paragraphs).toHaveText(originalOrder);
+		const target = editor.locator('.bn-block[data-id]').filter({ hasText: originalOrder[2] });
+		const targetBounds = await target.boundingBox();
+		expect(targetBounds).not.toBeNull();
+		if (!targetBounds) return;
+
+		await paragraphs.first().hover();
+		const handle = editor.locator('.bn-side-menu [draggable="true"]');
+		await expect(handle).toBeVisible();
+		const handleBounds = await handle.boundingBox();
+		expect(handleBounds).not.toBeNull();
+		if (!handleBounds) return;
+
+		await page.mouse.move(handleBounds.x + handleBounds.width / 2, handleBounds.y + handleBounds.height / 2);
+		await page.mouse.down();
+		const x = targetBounds.x + targetBounds.width * 0.1;
+		const y = targetBounds.y + targetBounds.height * 0.75;
+		await page.mouse.move(x, y, { steps: 10 });
+		await page.mouse.move(x + 1, y);
+
+		const guideBounds = await page.locator('.post-write-image-row-detach-guide').boundingBox();
+		await page.mouse.up();
+		expect.soft(guideBounds, '놓기 전에 가로 가이드가 보인다').not.toBeNull();
+		if (guideBounds) {
+			expect(guideBounds.width).toBeGreaterThan(guideBounds.height);
+			expect(Math.abs(guideBounds.y + guideBounds.height / 2 - (targetBounds.y + targetBounds.height))).toBeLessThan(1);
+		}
+		await expect(paragraphs).toHaveText([originalOrder[1], originalOrder[2], originalOrder[0]]);
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect(paragraphs).toHaveText(originalOrder);
+	});
+
 	test('독립 이미지 블록을 다른 이미지 아래로 드래그해 세로 순서를 바꾼다', async ({ page }) => {
 		await page.route('**/rilog/images/originals/e2e-upload.png', (route) =>
 			route.fulfill({
