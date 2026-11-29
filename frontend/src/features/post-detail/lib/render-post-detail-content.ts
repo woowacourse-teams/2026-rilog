@@ -69,6 +69,18 @@ const markInlineCommentRoots = (container: HTMLElement) => {
 	});
 };
 
+// BlockNote는 언어 선택 상자의 값을 DOM property로만 지정해 정적 HTML 직렬화 시 선택 상태가 사라진다.
+const markSelectedCodeLanguages = (container: HTMLElement) => {
+	container
+		.querySelectorAll<HTMLElement>('.bn-block-content[data-content-type="codeBlock"][data-language]')
+		.forEach((codeBlock) => {
+			const language = codeBlock.dataset.language;
+			codeBlock.querySelectorAll<HTMLOptionElement>(':scope > div > select > option').forEach((option) => {
+				option.toggleAttribute('selected', option.value === language);
+			});
+		});
+};
+
 const addImageSrcSet = (container: HTMLElement) => {
 	container.querySelectorAll<HTMLImageElement>('.bn-block-content img').forEach((image) => {
 		const srcset = toSrcSet(image.getAttribute('src') ?? '');
@@ -152,6 +164,7 @@ const enhancePostDetailHtml = async (
 	});
 
 	markInlineCommentRoots(container);
+	markSelectedCodeLanguages(container);
 	addImageSrcSet(container);
 
 	return container.innerHTML;

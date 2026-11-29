@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { PostContentBlock } from '@/domains/post/model/post-content';
 
 // 본문 HTML 생성 규칙이 바뀌면 버전을 올려 이전 배포의 HTML을 다시 생성한다.
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 interface CachedPostDetailContent {
 	digest: string;
