@@ -128,6 +128,53 @@ describe('applyImageRowDrop 좌우', () => {
 });
 
 describe('applyImageRowDrop 상하', () => {
+	it.each([
+		{ selection: '단독', direction: 'top', order: ['parent', 'selected', 'child', 'target'] },
+		{ selection: '단독', direction: 'bottom', order: ['parent', 'selected', 'target', 'child'] },
+		{ selection: '혼합 깊이', direction: 'top', order: ['parent', 'child', 'selected', 'target'] },
+		{ selection: '혼합 깊이', direction: 'bottom', order: ['parent', 'target', 'child', 'selected'] },
+	] as const)(
+		'중첩 리스트 $selection 선택을 $direction으로 이동해도 구조와 내용이 보존된다',
+		({ selection, direction, order }) => {
+			const editor = BlockNoteEditor.create({
+				schema: POST_WRITE_SCHEMA,
+				initialContent: [
+					{
+						id: 'parent',
+						type: 'bulletListItem',
+						content: '부모 항목',
+						children: [
+							{ id: 'sibling', type: 'bulletListItem', content: '선택되지 않은 하위 항목' },
+							{ id: 'child', type: 'bulletListItem', content: '선택된 하위 항목' },
+						],
+					},
+					{ id: 'selected', type: 'paragraph', content: '선택에 포함할 문단' },
+					{ id: 'target', type: 'paragraph', content: '대상 문단' },
+				],
+			});
+			editor.mount(document.createElement('div'));
+			try {
+				const [parent, selected, target] = editor.document;
+				const [sibling, child] = parent.children;
+				const isMulti = selection === '혼합 깊이';
+				if (isMulti) editor.setSelection('child', 'selected');
+				const ids = isMulti ? (editor.getSelection()?.blocks.map((block) => block.id) ?? []) : ['child'];
+				expect(ids).toEqual(isMulti ? ['child', 'selected'] : ['child']);
+				const source = classifyDragSource(editor, ids);
+				expect(source).not.toBeNull();
+				if (source === null) return;
+
+				expect(drop(editor, source, 'target', direction)).toBe(true);
+				const after = editor.document;
+				expect(isBlockNoteDocument(JSON.parse(JSON.stringify(after)))).toBe(true);
+				const blocks = { parent: { ...parent, children: [sibling] }, selected, child, target };
+				expect(after).toEqual(order.map((id) => blocks[id]));
+			} finally {
+				editor.unmount();
+			}
+		},
+	);
+
 	it('그 외 블록과 다중 선택을 상하로 옮긴다', () =>
 		withEditor((editor) => {
 			expect(drop(editor, { kind: 'other', blockId: 'text' }, 'four', 'bottom')).toBe(true);

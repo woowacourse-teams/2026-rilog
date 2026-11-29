@@ -184,17 +184,16 @@ describe('installImageRowDrag', () => {
 			expect(layoutOf(editor)).toEqual(['text', 'one', 'two', 'three']);
 		}));
 
-	it('판정이 X인 영역에는 가이드가 없고 드롭해도 문서가 바뀌지 않는다', () =>
+	it('이미지의 가운데 금지 영역에는 가이드가 없고 드롭해도 문서가 바뀌지 않는다', () =>
 		setup(({ editor, image, block, verticalGuide, horizontalGuide }) => {
 			image('one').dispatchEvent(dragEvent('dragstart'));
-			// 그 외 블록의 좌측 25%: 상하로 폴백하지 않는다.
-			const over = dragEvent('dragover', 110, 150);
-			block('text').dispatchEvent(over);
+			const over = dragEvent('dragover', 250, 250);
+			block('two').dispatchEvent(over);
 			expect(over.defaultPrevented).toBe(false);
 			expect(verticalGuide?.hidden).toBe(true);
 			expect(horizontalGuide?.hidden).toBe(true);
-			const drop = dragEvent('drop', 110, 150);
-			block('text').dispatchEvent(drop);
+			const drop = dragEvent('drop', 250, 250);
+			block('two').dispatchEvent(drop);
 			expect(layoutOf(editor)).toEqual(['one', 'text', 'two', 'three']);
 		}));
 
