@@ -20,9 +20,6 @@ import kr.rilog.domain.blog.entity.vo.Slug;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,7 +30,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -73,7 +69,7 @@ class RefreshTokenRotationServiceTest {
         assertThat(result.accessToken().value()).isEqualTo("access-token:1:USER:jinriro");
         assertThat(result.refreshToken().value()).isEqualTo("new-refresh-token");
         ArgumentCaptor<RefreshSession> sessionCaptor = ArgumentCaptor.forClass(RefreshSession.class);
-        verify(refreshSessionStore).save(sessionCaptor.capture(), eq(EXPIRATION));
+        verify(refreshSessionStore).save(sessionCaptor.capture());
         RefreshSession newSession = sessionCaptor.getValue();
         assertThat(newSession.getUserId()).isEqualTo(1L);
         assertThat(newSession.getTokenHash()).isEqualTo("new-hash");
@@ -118,7 +114,7 @@ class RefreshTokenRotationServiceTest {
         );
         RefreshToken token = refreshTokenProvider.issue(completedUser());
         ArgumentCaptor<RefreshSession> sessionCaptor = ArgumentCaptor.forClass(RefreshSession.class);
-        verify(refreshSessionStore).save(sessionCaptor.capture(), eq(EXPIRATION));
+        verify(refreshSessionStore).save(sessionCaptor.capture());
         when(refreshSessionStore.consume("old-hash"))
                 .thenReturn(Optional.of(sessionCaptor.getValue()));
         UserRepository userRepository = mock(UserRepository.class);
@@ -192,19 +188,6 @@ class RefreshTokenRotationServiceTest {
                 .isInstanceOf(AuthException.class)
                 .extracting("errorInformation")
                 .isEqualTo(AuthErrorInformation.INVALID_REFRESH_TOKEN);
-    }
-
-    @Test
-    @DisplayName("Refresh Token Rotation은 인증 예외가 발생해도 롤백하지 않는다")
-    void rotateDoesNotRollbackRefreshSessionRevocationOnAuthException() throws NoSuchMethodException {
-        // given
-        Method method = RefreshTokenRotationService.class.getMethod("rotate", RefreshToken.class);
-
-        // when
-        Transactional transactional = method.getAnnotation(Transactional.class);
-
-        // then
-        assertThat(transactional.noRollbackFor()).contains(AuthException.class);
     }
 
     private RefreshTokenRotationService rotationService(

@@ -59,6 +59,7 @@ auth:
     secret: ${ONBOARDING_TOKEN_SECRET:local-development-onboarding-token-secret-change-me}
     expiration: ${ONBOARDING_TOKEN_EXPIRATION:24h}
   refresh-token:
+    store: ${REFRESH_SESSION_STORE:mysql}
     expiration: ${REFRESH_TOKEN_EXPIRATION:14d}
     cookie-name: refresh_token
     cookie-path: ${REFRESH_TOKEN_PATH}

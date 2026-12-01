@@ -32,7 +32,7 @@ public class RefreshTokenProvider {
                 tokenHash,
                 expiresAt
         );
-        refreshSessionStore.save(refreshSession, properties.expiration());
+        refreshSessionStore.save(refreshSession);
         return refreshToken;
     }
 

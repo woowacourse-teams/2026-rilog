@@ -4,10 +4,12 @@ import kr.rilog.domain.auth.application.port.token.RefreshSessionStore;
 import kr.rilog.domain.auth.entity.RefreshSession;
 import kr.rilog.global.exception.RilogInfrastructureException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -18,6 +20,7 @@ import static kr.rilog.global.exception.GlobalExceptionInformation.INTERNAL_SERV
 
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(prefix = "auth.refresh-token", name = "store", havingValue = "redis")
 public class RedisRefreshSessionStore implements RefreshSessionStore {
 
     private static final String KEY_PREFIX = "refresh:";
@@ -25,9 +28,14 @@ public class RedisRefreshSessionStore implements RefreshSessionStore {
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private final StringRedisTemplate redisTemplate;
+    private final Clock clock;
 
     @Override
-    public void save(RefreshSession refreshSession, Duration ttl) {
+    public void save(RefreshSession refreshSession) {
+        Duration ttl = Duration.between(LocalDateTime.now(clock), refreshSession.getExpiresAt());
+        if (ttl.toMillis() <= 0) {
+            return;
+        }
         runRedisOperation(
                 "Redis refresh session save failed",
                 () -> redisTemplate.opsForValue().set(
@@ -36,16 +44,6 @@ public class RedisRefreshSessionStore implements RefreshSessionStore {
                         ttl
                 )
         );
-    }
-
-    @Override
-    public Optional<RefreshSession> findByTokenHash(String tokenHash) {
-        String value = getRedisValue(
-                "Redis refresh session find failed",
-                () -> redisTemplate.opsForValue().get(keyOf(tokenHash))
-        );
-        return Optional.ofNullable(value)
-                .map(storedValue -> refreshSessionOf(tokenHash, storedValue));
     }
 
     @Override
@@ -59,7 +57,7 @@ public class RedisRefreshSessionStore implements RefreshSessionStore {
     }
 
     @Override
-    public void revoke(String tokenHash, LocalDateTime revokedAt) {
+    public void revoke(String tokenHash) {
         runRedisOperation(
                 "Redis refresh session revoke failed",
                 () -> redisTemplate.delete(keyOf(tokenHash))
