@@ -4,7 +4,6 @@ import kr.rilog.domain.auth.application.port.token.RefreshSessionStore;
 import kr.rilog.domain.auth.entity.RefreshSession;
 import kr.rilog.global.exception.RilogInfrastructureException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,7 +22,6 @@ import static kr.rilog.global.exception.GlobalExceptionInformation.INTERNAL_SERV
 
 @Repository
 @RequiredArgsConstructor
-@ConditionalOnProperty(prefix = "auth.refresh-token", name = "store", havingValue = "mysql")
 public class MysqlRefreshSessionStore implements RefreshSessionStore {
 
     private static final int CLEANUP_BATCH_SIZE = 1_000;

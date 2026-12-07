@@ -31,10 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
-@TestPropertySource(properties = {
-        "auth.refresh-token.store=mysql",
-        "spring.datasource.url=jdbc:h2:mem:rilog-refresh-session;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
-})
+@TestPropertySource(properties =
+        "spring.datasource.url=jdbc:h2:mem:rilog-refresh-session;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
 class RefreshSessionIntegrationTest extends ServiceSupport {
 
     private static final Instant ISSUED_AT = Instant.parse("2026-01-02T03:04:05Z");

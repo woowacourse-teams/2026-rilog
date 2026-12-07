@@ -12,10 +12,6 @@ spring:
         format_sql: false
     open-in-view: false
 
-auth:
-  refresh-token:
-    store: ${REFRESH_SESSION_STORE:redis}
-
 logging:
   structured:
     format:

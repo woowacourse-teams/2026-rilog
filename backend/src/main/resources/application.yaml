@@ -6,10 +6,6 @@ spring:
       hibernate:
         type:
           json_format_mapper: jackson3
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -59,7 +55,6 @@ auth:
     secret: ${ONBOARDING_TOKEN_SECRET:local-development-onboarding-token-secret-change-me}
     expiration: ${ONBOARDING_TOKEN_EXPIRATION:24h}
   refresh-token:
-    store: ${REFRESH_SESSION_STORE:mysql}
     expiration: ${REFRESH_TOKEN_EXPIRATION:14d}
     cookie-name: refresh_token
     cookie-path: ${REFRESH_TOKEN_PATH}

@@ -24,9 +24,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -234,12 +234,12 @@ class GlobalExceptionHandlerTest {
         assertThat(event.getLevel()).isEqualTo(Level.ERROR);
         assertLogFields(event, "INTERNAL_SERVER_ERROR", 500);
         assertThat(event.getFormattedMessage())
-                .contains("[INTERNAL_SERVER_ERROR] Redis refresh session revoke failed")
+                .contains("[INTERNAL_SERVER_ERROR] MySQL refresh session revoke failed")
                 .doesNotContain("hashed-refresh-token");
         assertThat(event.getThrowableProxy().getClassName())
                 .isEqualTo(RilogInfrastructureException.class.getName());
         assertThat(event.getThrowableProxy().getCause().getClassName())
-                .isEqualTo(RedisConnectionFailureException.class.getName());
+                .isEqualTo(DataAccessResourceFailureException.class.getName());
     }
 
     @Test
@@ -431,8 +431,8 @@ class GlobalExceptionHandlerTest {
         String infrastructureFailure() {
             throw new RilogInfrastructureException(
                     GlobalExceptionInformation.INTERNAL_SERVER_ERROR,
-                    "Redis refresh session revoke failed",
-                    new RedisConnectionFailureException("redis failed token=hashed-refresh-token")
+                    "MySQL refresh session revoke failed",
+                    new DataAccessResourceFailureException("database failed token=hashed-refresh-token")
             );
         }
 

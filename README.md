@@ -100,7 +100,7 @@
 | | |
 | :--- | :--- |
 | **Frontend** | Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · TanStack Query · BlockNote |
-| **Backend** | Java 21 · Spring Boot 4 · JPA · MySQL · Redis |
+| **Backend** | Java 21 · Spring Boot 4 · JPA · MySQL |
 | **Infra** | AWS S3 · Docker · GitHub Actions · EC2 · n8n · Sentry · PostHog |
 
 ---
