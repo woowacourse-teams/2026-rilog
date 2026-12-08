@@ -6,7 +6,6 @@ import kr.rilog.global.exception.RilogInfrastructureException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +14,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import static kr.rilog.global.exception.GlobalExceptionInformation.INTERNAL_SERVER_ERROR;
@@ -63,7 +61,6 @@ public class MysqlRefreshSessionStore implements RefreshSessionStore {
         execute("revoke", () -> jdbcTemplate.update(DELETE_BY_HASH, tokenHash));
     }
 
-    @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.MINUTES)
     public void deleteExpiredSessions() {
         execute("cleanup", () -> jdbcTemplate.update("""
                 DELETE FROM refresh_session WHERE expires_at <= ? LIMIT ?

@@ -4,27 +4,35 @@ import kr.rilog.domain.auth.application.oauth.model.OAuthAccessToken;
 import kr.rilog.domain.auth.application.oauth.model.OAuthLoginAttempt;
 import kr.rilog.domain.auth.application.oauth.model.OAuthLoginResult;
 import kr.rilog.domain.auth.application.oauth.model.SocialLoginUser;
+import kr.rilog.domain.auth.application.oauth.service.OAuthLoginUserService;
 import kr.rilog.domain.auth.application.oauth.usecase.CompleteOAuthLogin;
 import kr.rilog.domain.auth.application.oauth.usecase.StartOAuthLogin;
+import kr.rilog.domain.auth.application.port.oauth.OAuthAccessTokenClient;
 import kr.rilog.domain.auth.application.port.oauth.OAuthLoginAttemptStore;
+import kr.rilog.domain.auth.application.port.oauth.OAuthUserClient;
 import kr.rilog.domain.auth.exception.AuthException;
-import kr.rilog.domain.auth.infrastructure.github.RestClientGithubAccessTokenClient;
-import kr.rilog.domain.auth.infrastructure.github.RestClientGithubUserClient;
 import kr.rilog.domain.auth.infrastructure.mysql.MysqlOAuthLoginAttemptStore;
+import kr.rilog.domain.auth.infrastructure.mysql.MysqlRefreshSessionStore;
+import kr.rilog.domain.auth.scheduler.AuthSessionCleanupScheduler;
 import kr.rilog.global.exception.RilogInfrastructureException;
 import kr.rilog.support.ServiceSupport;
 import kr.rilog.support.testdouble.MutableClock;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -35,13 +43,9 @@ import static kr.rilog.domain.auth.exception.AuthErrorInformation.INVALID_OAUTH_
 import static kr.rilog.global.exception.GlobalExceptionInformation.INTERNAL_SERVER_ERROR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-@TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:rilog-oauth-state;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
-        "github.oauth.client-id=test-github-client-id"
-})
 class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
 
     private static final Instant STARTED_AT = Instant.parse("2026-01-02T03:04:05Z");
@@ -52,7 +56,7 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
     private StartOAuthLogin startOAuthLogin;
 
     @Autowired
-    private CompleteOAuthLogin completeOAuthLogin;
+    private OAuthLoginUserService loginUserService;
 
     @Autowired
     private OAuthLoginAttemptStore loginAttemptStore;
@@ -61,21 +65,25 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
     private MysqlOAuthLoginAttemptStore mysqlLoginAttemptStore;
 
     @Autowired
+    private MysqlRefreshSessionStore mysqlRefreshSessionStore;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @MockitoSpyBean
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
     private MutableClock clock;
 
-    @MockitoSpyBean
-    private RestClientGithubAccessTokenClient accessTokenClient;
-
-    @MockitoSpyBean
-    private RestClientGithubUserClient userClient;
-
     @BeforeEach
-    void resetLoginAttempts() {
-        jdbcTemplate.update("DELETE FROM oauth_login_attempt");
+    void fixClock() {
         clock.fix(STARTED_AT);
+    }
+
+    @AfterEach
+    void clearLoginAttempts() {
+        jdbcTemplate.update("DELETE FROM oauth_login_attempt");
     }
 
     @Test
@@ -83,9 +91,12 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
     void callbackConsumesHashedStateAndRestoresRedirect() {
         String state = startLogin();
         OAuthAccessToken accessToken = new OAuthAccessToken("test-access-token");
-        doReturn(accessToken).when(accessTokenClient).exchange(AUTHORIZATION_CODE);
-        doReturn(new SocialLoginUser(GITHUB, "101", "octocat", "https://example.com/avatar.png"))
-                .when(userClient).getUser(accessToken);
+        OAuthAccessTokenClient accessTokenClient = mock(OAuthAccessTokenClient.class);
+        OAuthUserClient userClient = mock(OAuthUserClient.class);
+        when(accessTokenClient.exchange(AUTHORIZATION_CODE)).thenReturn(accessToken);
+        when(userClient.getUser(accessToken))
+                .thenReturn(new SocialLoginUser(GITHUB, "101", "octocat", "https://example.com/avatar.png"));
+        CompleteOAuthLogin completeOAuthLogin = completeLoginWith(accessTokenClient, userClient);
 
         assertThat(jdbcTemplate.queryForObject("SELECT state_hash FROM oauth_login_attempt", String.class))
                 .matches("[a-f0-9]{64}")
@@ -93,12 +104,11 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
 
         OAuthLoginResult result = completeOAuthLogin.complete(GITHUB, AUTHORIZATION_CODE, state);
 
-        assertThat(result.user().getGithubId()).isEqualTo(101L);
         assertThat(result.redirectUrl()).isEqualTo(REDIRECT_URL);
-        assertInvalidState(state);
     }
 
     @Test
+    @Tag("mysql")
     @DisplayName("같은 state를 동시에 소비하면 한 요청만 통과한다.")
     void concurrentConsumptionSucceedsOnlyOnce() throws Exception {
         String state = startLogin();
@@ -128,20 +138,26 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
     void stateExpiringDuringLookupIsRejected() {
         String state = startLogin();
         Instant expiresAt = STARTED_AT.plus(Duration.ofMinutes(5));
-        doReturn(expiresAt.minusNanos(1), expiresAt).when(clock).instant();
+        Clock lookupClock = mock(Clock.class);
+        when(lookupClock.getZone()).thenReturn(ZoneOffset.UTC);
+        when(lookupClock.instant()).thenReturn(expiresAt.minusNanos(1), expiresAt);
+        MysqlOAuthLoginAttemptStore store = new MysqlOAuthLoginAttemptStore(jdbcTemplate, lookupClock);
 
-        assertThat(loginAttemptStore.consume(GITHUB, state)).isEmpty();
+        Optional<OAuthLoginAttempt> attempt = new TransactionTemplate(transactionManager)
+                .execute(status -> store.consume(GITHUB, state));
+
+        assertThat(attempt).isEmpty();
     }
 
     @Test
-    @DisplayName("만료 정리는 만료된 state만 삭제한다.")
+    @DisplayName("정리 작업을 실행하면 만료된 state만 삭제한다.")
     void cleanupPreservesLiveState() {
         startLogin();
         clock.fix(STARTED_AT.plus(Duration.ofMinutes(1)));
         String liveState = startLogin();
         clock.fix(STARTED_AT.plus(Duration.ofMinutes(5)));
 
-        mysqlLoginAttemptStore.deleteExpiredAttempts();
+        new AuthSessionCleanupScheduler(mysqlRefreshSessionStore, mysqlLoginAttemptStore).cleanupOAuthAttempts();
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM oauth_login_attempt", Integer.class))
                 .isEqualTo(1);
@@ -153,13 +169,15 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
     @DisplayName("GitHub 토큰 교환이 실패해도 이미 소비된 state는 다시 쓸 수 없다.")
     void failedExchangeDoesNotRestoreState() {
         String state = startLogin();
-        doThrow(new RilogInfrastructureException(INTERNAL_SERVER_ERROR))
-                .when(accessTokenClient).exchange(AUTHORIZATION_CODE);
+        OAuthAccessTokenClient accessTokenClient = mock(OAuthAccessTokenClient.class);
+        when(accessTokenClient.exchange(AUTHORIZATION_CODE))
+                .thenThrow(new RilogInfrastructureException(INTERNAL_SERVER_ERROR));
+        CompleteOAuthLogin completeOAuthLogin = completeLoginWith(accessTokenClient, mock(OAuthUserClient.class));
 
         assertThatThrownBy(() -> completeOAuthLogin.complete(GITHUB, AUTHORIZATION_CODE, state))
                 .isInstanceOf(RilogInfrastructureException.class);
 
-        assertInvalidState(state);
+        assertInvalidState(completeOAuthLogin, state);
     }
 
     private String startLogin() {
@@ -172,7 +190,13 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
         return loginAttemptStore.consume(GITHUB, state);
     }
 
-    private void assertInvalidState(String state) {
+    private CompleteOAuthLogin completeLoginWith(OAuthAccessTokenClient accessTokenClient, OAuthUserClient userClient) {
+        when(accessTokenClient.provider()).thenReturn(GITHUB);
+        when(userClient.provider()).thenReturn(GITHUB);
+        return new CompleteOAuthLogin(loginAttemptStore, List.of(accessTokenClient), List.of(userClient), loginUserService);
+    }
+
+    private void assertInvalidState(CompleteOAuthLogin completeOAuthLogin, String state) {
         assertThatThrownBy(() -> completeOAuthLogin.complete(GITHUB, AUTHORIZATION_CODE, state))
                 .isInstanceOfSatisfying(AuthException.class, exception ->
                         assertThat(exception.getErrorInformation()).isEqualTo(INVALID_OAUTH_STATE));

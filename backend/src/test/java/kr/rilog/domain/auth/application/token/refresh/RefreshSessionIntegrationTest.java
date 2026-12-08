@@ -1,22 +1,27 @@
 package kr.rilog.domain.auth.application.token.refresh;
 
+import kr.rilog.domain.auth.application.port.token.AccessTokenProvider;
+import kr.rilog.domain.auth.application.port.token.RefreshTokenHasher;
+import kr.rilog.domain.auth.application.token.AuthTokenPairIssuer;
+import kr.rilog.domain.auth.config.RefreshTokenProperties;
 import kr.rilog.domain.auth.exception.AuthException;
-import kr.rilog.domain.auth.infrastructure.crypto.SecureRandomRefreshTokenGenerator;
-import kr.rilog.domain.auth.infrastructure.jwt.JwtAccessTokenProvider;
+import kr.rilog.domain.auth.infrastructure.mysql.MysqlOAuthLoginAttemptStore;
 import kr.rilog.domain.auth.infrastructure.mysql.MysqlRefreshSessionStore;
+import kr.rilog.domain.auth.scheduler.AuthSessionCleanupScheduler;
 import kr.rilog.domain.user.entity.User;
 import kr.rilog.domain.user.repository.UserRepository;
 import kr.rilog.global.exception.RilogInfrastructureException;
 import kr.rilog.support.ServiceSupport;
 import kr.rilog.support.fixure.UserFixture;
 import kr.rilog.support.testdouble.MutableClock;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,11 +33,9 @@ import static kr.rilog.domain.auth.exception.AuthErrorInformation.ACCESS_TOKEN_C
 import static kr.rilog.domain.auth.exception.AuthErrorInformation.INVALID_REFRESH_TOKEN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-@TestPropertySource(properties =
-        "spring.datasource.url=jdbc:h2:mem:rilog-refresh-session;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
 class RefreshSessionIntegrationTest extends ServiceSupport {
 
     private static final Instant ISSUED_AT = Instant.parse("2026-01-02T03:04:05Z");
@@ -56,21 +59,35 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
     private MysqlRefreshSessionStore sessionStore;
 
     @Autowired
+    private MysqlOAuthLoginAttemptStore oauthLoginAttemptStore;
+
+    @Autowired
     private MutableClock clock;
 
-    @MockitoSpyBean
-    private SecureRandomRefreshTokenGenerator tokenGenerator;
+    @Autowired
+    private RefreshTokenHasher tokenHasher;
 
-    @MockitoSpyBean
-    private JwtAccessTokenProvider accessTokenProvider;
+    @Autowired
+    private RefreshTokenProperties tokenProperties;
+
+    @Autowired
+    private AccessTokenProvider accessTokenProvider;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @BeforeEach
-    void clearRefreshSessions() {
-        jdbcTemplate.update("DELETE FROM refresh_session");
+    void fixClock() {
         clock.fix(ISSUED_AT);
     }
 
+    @AfterEach
+    void clearRefreshSessions() {
+        jdbcTemplate.update("DELETE FROM refresh_session");
+    }
+
     @Test
+    @Tag("mysql")
     @DisplayName("동일한 리프레시 토큰으로 동시에 갱신해도 하나의 세션만 발급한다.")
     void concurrentRefreshSucceedsOnlyOnce() throws Exception {
         RefreshToken token = tokenProvider.issue(completedUser());
@@ -93,9 +110,12 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
         User user = completedUser();
         RefreshToken original = tokenProvider.issue(user);
         RefreshToken existing = tokenProvider.issue(user);
-        doReturn(existing).doCallRealMethod().when(tokenGenerator).generate();
+        RefreshTokenProvider duplicateTokenProvider = new RefreshTokenProvider(
+                () -> existing, tokenHasher, sessionStore, tokenProperties, clock);
+        RefreshTokenRotationService failingRotation = rotationWithIssuer(
+                new AuthTokenPairIssuer(accessTokenProvider, duplicateTokenProvider));
 
-        assertThatThrownBy(() -> rotationService.rotate(original))
+        assertThatThrownBy(() -> failingRotation.rotate(original))
                 .isInstanceOf(RilogInfrastructureException.class);
         assertThat(rotationService.rotate(original).refreshToken()).isNotEqualTo(original);
     }
@@ -105,10 +125,13 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
     void accessTokenIssueFailureRollsBackConsumption() {
         User user = completedUser();
         RefreshToken original = tokenProvider.issue(user);
-        doThrow(new AuthException(ACCESS_TOKEN_CONFIGURATION_INVALID)).doCallRealMethod()
-                .when(accessTokenProvider).issue(user.getId(), user.getGlobalRole(), user.getSlug());
+        AccessTokenProvider failingProvider = mock(AccessTokenProvider.class);
+        when(failingProvider.issue(user.getId(), user.getGlobalRole(), user.getSlug()))
+                .thenThrow(new AuthException(ACCESS_TOKEN_CONFIGURATION_INVALID));
+        RefreshTokenRotationService failingRotation = rotationWithIssuer(
+                new AuthTokenPairIssuer(failingProvider, tokenProvider));
 
-        assertThatThrownBy(() -> rotationService.rotate(original))
+        assertThatThrownBy(() -> failingRotation.rotate(original))
                 .isInstanceOfSatisfying(AuthException.class, exception ->
                         assertThat(exception.getErrorInformation()).isEqualTo(ACCESS_TOKEN_CONFIGURATION_INVALID));
         assertThat(rotationService.rotate(original).refreshToken()).isNotEqualTo(original);
@@ -156,7 +179,7 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
     }
 
     @Test
-    @DisplayName("만료 정리는 만료 시각에 도달한 세션만 삭제한다.")
+    @DisplayName("정리 작업을 실행하면 만료된 세션만 삭제한다.")
     void cleanupDeletesOnlyExpiredSessions() {
         User user = completedUser();
         tokenProvider.issue(user);
@@ -164,7 +187,7 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
         RefreshToken active = tokenProvider.issue(user);
         clock.fix(ISSUED_AT.plus(14, ChronoUnit.DAYS));
 
-        sessionStore.deleteExpiredSessions();
+        new AuthSessionCleanupScheduler(sessionStore, oauthLoginAttemptStore).cleanupRefreshSessions();
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM refresh_session", Integer.class))
                 .isEqualTo(1);
@@ -180,6 +203,14 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
             assertThat(exception.getErrorInformation()).isEqualTo(INVALID_REFRESH_TOKEN);
             return false;
         }
+    }
+
+    private RefreshTokenRotationService rotationWithIssuer(AuthTokenPairIssuer issuer) {
+        RefreshTokenRotationService service = new RefreshTokenRotationService(
+                tokenHasher, sessionStore, userRepository, issuer, clock);
+        // 공유 빈을 교체하지 않고 테스트 인스턴스에도 운영과 같은 트랜잭션 프록시를 적용한다.
+        return (RefreshTokenRotationService) applicationContext.getAutowireCapableBeanFactory()
+                .initializeBean(service, "refreshRotationWithTestIssuer");
     }
 
     private User completedUser() {

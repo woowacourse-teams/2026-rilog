@@ -5,7 +5,7 @@ Flyway `V9`가 기존 MySQL에 `refresh_session`과 `oauth_login_attempt` 테이
 - 리프레시 세션은 SHA-256 토큰 해시, 사용자 ID, UTC 만료 시각을 저장한다. 유효한 세션의 소비와 새 세션 저장은 같은 트랜잭션에서 처리한다.
 - GitHub OAuth 로그인 시도는 `state` 해시, 제공자, 복귀 URL, UTC 만료 시각을 저장한다. `state`는 기본 5분 동안 유효하며 한 번만 소비할 수 있다.
 
-두 저장소는 요청 시 만료를 검사하고, 1분 간격으로 만료된 행을 테이블별 최대 1,000개씩 정리한다.
+두 저장소는 요청 시 만료를 검사한다. `AuthSessionCleanupScheduler`는 1분 간격으로 만료된 행을 테이블별 최대 1,000개씩 정리한다. 테스트 프로필에서는 `auth.session.cleanup.enabled=false`로 자동 정리를 끄고 삭제 메서드를 직접 검증한다.
 
 ## 배포 순서
 
