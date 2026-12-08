@@ -65,8 +65,8 @@ public class MysqlOAuthLoginAttemptStore implements OAuthLoginAttemptStore {
         });
     }
 
-    public void deleteExpiredAttempts() {
-        execute("cleanup", () -> jdbcTemplate.update("""
+    public int deleteExpiredAttempts() {
+        return execute("cleanup", () -> jdbcTemplate.update("""
                 DELETE FROM oauth_login_attempt WHERE expires_at <= ? LIMIT ?
                 """, currentTime(), CLEANUP_BATCH_SIZE));
     }

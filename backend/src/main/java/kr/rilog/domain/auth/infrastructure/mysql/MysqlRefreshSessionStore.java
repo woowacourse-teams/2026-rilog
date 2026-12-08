@@ -61,8 +61,8 @@ public class MysqlRefreshSessionStore implements RefreshSessionStore {
         execute("revoke", () -> jdbcTemplate.update(DELETE_BY_HASH, tokenHash));
     }
 
-    public void deleteExpiredSessions() {
-        execute("cleanup", () -> jdbcTemplate.update("""
+    public int deleteExpiredSessions() {
+        return execute("cleanup", () -> jdbcTemplate.update("""
                 DELETE FROM refresh_session WHERE expires_at <= ? LIMIT ?
                 """, currentTime(), CLEANUP_BATCH_SIZE));
     }

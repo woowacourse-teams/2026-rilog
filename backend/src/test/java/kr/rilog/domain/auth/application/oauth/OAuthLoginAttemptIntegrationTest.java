@@ -22,7 +22,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -150,8 +153,9 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
     }
 
     @Test
-    @DisplayName("정리 작업을 실행하면 만료된 state만 삭제한다.")
-    void cleanupPreservesLiveState() {
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("정리 작업은 만료된 state만 삭제하고 삭제 건수를 기록한다.")
+    void cleanupPreservesLiveState(CapturedOutput output) {
         startLogin();
         clock.fix(STARTED_AT.plus(Duration.ofMinutes(1)));
         String liveState = startLogin();
@@ -161,6 +165,7 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM oauth_login_attempt", Integer.class))
                 .isEqualTo(1);
+        assertThat(output.getAll()).contains("table=oauth_login_attempt, deletedCount=1");
         assertThat(loginAttemptStore.consume(GITHUB, liveState))
                 .contains(new OAuthLoginAttempt(liveState, REDIRECT_URL));
     }
