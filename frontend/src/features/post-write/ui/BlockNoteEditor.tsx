@@ -24,6 +24,7 @@ import {
 	SLASH_MENU_INITIAL_HEIGHT,
 } from '../lib/calculate-slash-menu-layout';
 import { constrainEditorDragSelection } from '../lib/constrain-editor-drag-selection';
+import { isToggleOpen } from '../lib/editor-keyboard';
 import { filterSlashMenuItems } from '../lib/filter-slash-menu-items';
 import { getPostWriteSlashMenuItems } from '../lib/get-post-write-slash-menu-items';
 import { installImageRowDrag } from '../lib/install-image-row-drag';
@@ -31,6 +32,7 @@ import { installTableExit } from '../lib/install-table-exit';
 import { keepImageRowSingleImage } from '../lib/keep-image-row-single-image';
 import { limitEditorHeadingLevels } from '../lib/limit-editor-heading-levels';
 import { POST_WRITE_SCHEMA } from '../lib/post-write-schema';
+import { preserveEditorEnter } from '../lib/preserve-editor-enter';
 import { getRecentCodeLanguage } from '../lib/recent-code-language';
 import { showUploadBlockError } from '../lib/show-upload-block-error';
 import { slashMenuDictionary } from '../lib/slash-menu-dictionary';
@@ -221,6 +223,7 @@ export default function BlockNoteEditor({
 				? {}
 				: { initialContent: limitEditorHeadingLevels(initialBlocks) }),
 			schema: POST_WRITE_SCHEMA,
+			extensions: [preserveEditorEnter()],
 			dictionary: {
 				...ko,
 				slash_menu: slashMenuDictionary,
@@ -264,6 +267,11 @@ export default function BlockNoteEditor({
 				return;
 			const block = editor.getTextCursorPosition().block;
 			if (block.type !== 'toggleListItem' || !newToggleIds.current.has(block.id)) return;
+			const content = element.querySelector(`.bn-block[data-id="${CSS.escape(block.id)}"] > .bn-block-content`);
+			if (!isToggleOpen(content, element.ownerDocument, block.id)) {
+				newToggleIds.current.delete(block.id);
+				return;
+			}
 			const child = block.children[0];
 			if (!child) return;
 			event.preventDefault();
