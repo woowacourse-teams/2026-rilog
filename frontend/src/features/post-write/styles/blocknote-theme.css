@@ -56,6 +56,97 @@
 	min-height: 22rem;
 }
 
+.post-write-blocknote .bn-block-content:has(> div > .bn-toggle-wrapper) {
+	/* Match BlockNote's nested block indent. */
+	--toggle-indent: 24px;
+
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	grid-template-rows: auto auto;
+}
+
+.post-write-blocknote .bn-block-content:has(> div > .bn-toggle-wrapper)::before {
+	grid-area: 1 / 1;
+}
+
+.post-write-blocknote .bn-block-content > div:has(> .bn-toggle-wrapper),
+.post-write-blocknote .bn-block-content > div > .bn-toggle-wrapper {
+	/* Lay out the title and the guide in the same grid when the placeholder appears. */
+	display: contents;
+}
+
+.post-write-blocknote .bn-toggle-wrapper > .bn-toggle-button {
+	grid-area: 1 / 1;
+	align-self: start;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--toggle-indent);
+	block-size: var(--toggle-indent);
+	margin-block-start: max(0px, calc((1lh - var(--toggle-indent)) / 2));
+	padding: 0;
+}
+
+.post-write-blocknote
+	.bn-block:not(:has(> .bn-block-group > .bn-block-outer))
+	> .bn-block-content
+	> div
+	> .bn-toggle-wrapper
+	> .bn-toggle-button {
+	color: var(--text-disabled);
+}
+
+.post-write-blocknote .bn-toggle-wrapper > .bn-inline-content {
+	grid-area: 1 / 2;
+	justify-self: start;
+	padding-block: max(0px, calc((var(--toggle-indent) - 1lh) / 2));
+}
+
+.post-write-blocknote
+	.bn-block-content[data-text-alignment='center']
+	.bn-toggle-wrapper
+	> .bn-inline-content:not(:has(> .ProseMirror-trailingBreak:only-child)) {
+	justify-self: center;
+}
+
+.post-write-blocknote
+	.bn-block-content[data-text-alignment='right']
+	.bn-toggle-wrapper
+	> .bn-inline-content:not(:has(> .ProseMirror-trailingBreak:only-child)) {
+	justify-self: end;
+}
+
+.post-write-blocknote .bn-block-content:has(> div > .bn-toggle-wrapper .ProseMirror-trailingBreak:only-child)::after {
+	grid-area: 1 / 2;
+	align-self: center;
+	justify-self: start;
+	margin-inline: 0;
+	white-space: nowrap;
+}
+
+.post-write-blocknote .bn-block-content > div > .bn-toggle-add-block-button {
+	display: block;
+	grid-area: 2 / 1 / 3 / -1;
+	justify-self: start;
+	max-inline-size: calc(100% - var(--toggle-indent));
+	margin: 0;
+	margin-inline-start: var(--toggle-indent);
+	padding: 0;
+	font-size: var(--text-body-3);
+	line-height: var(--post-body-line-height);
+	font-style: italic;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.post-write-blocknote .bn-block-content > div > .bn-toggle-add-block-button:hover {
+	background: transparent;
+}
+
+.post-write-blocknote .bn-block-content > div > .bn-toggle-add-block-button:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 2px;
+}
+
 .post-write-blocknote .bn-block-column {
 	/* BlockNote's overflow-x: auto also clips vertical overflow, which cuts off the selected image outline. */
 	min-width: 0;
