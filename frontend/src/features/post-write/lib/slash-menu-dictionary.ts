@@ -1,5 +1,7 @@
 import { ko } from '@blocknote/core/locales';
 
+export const TOGGLE_HEADING_4_TITLE = '접을 수 있는 제목4';
+
 export const slashMenuDictionary = {
 	...ko.slash_menu,
 	heading_4: { ...ko.slash_menu.heading_4, group: ko.slash_menu.heading.group, subtext: '섹션 소제목' },

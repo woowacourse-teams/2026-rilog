@@ -1078,7 +1078,61 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(code).toContainText('const first = 1;\nconst second = 2;');
 	});
 
-	test('H4 마크다운은 제목으로 변환하고 H5 입력은 문단으로 유지한다', async ({ page }) => {
+	test('서식 툴바에 표시된 제목을 선택하면 해당 레벨과 접기 속성이 적용된다', async ({ page }) => {
+		await page.goto('/write');
+		const editor = page.getByRole('textbox', { name: '게시글 내용' });
+		await editor.click();
+		await page.keyboard.insertText('sample');
+		await page.keyboard.press('Shift+ArrowLeft');
+		const blockTypeSelect = page.getByRole('combobox');
+		await blockTypeSelect.click();
+
+		const headingOptions = [
+			'제목1',
+			'제목2',
+			'제목3',
+			'제목4',
+			'접을 수 있는 제목1',
+			'접을 수 있는 제목2',
+			'접을 수 있는 제목3',
+			'접을 수 있는 제목4',
+		];
+		const menu = page.getByRole('listbox');
+		await expect(menu.getByRole('option', { name: /제목/ })).toHaveText(headingOptions);
+
+		for (const [index, label] of headingOptions.entries()) {
+			if (index > 0) {
+				await editor.getByRole('heading', { name: 'sample', exact: true }).dblclick();
+				await blockTypeSelect.click();
+			}
+			await menu.getByRole('option', { name: label, exact: true }).click();
+
+			const level = Number(label.at(-1));
+			const heading = editor.getByRole('heading', { level, name: 'sample', exact: true });
+			await expect(heading).toBeVisible();
+			await expect(editor.locator('[data-content-type="heading"] .bn-toggle-wrapper')).toHaveCount(index < 4 ? 0 : 1);
+		}
+	});
+
+	test('슬래시 메뉴에 지원하는 제목과 접을 수 있는 제목만 표시한다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/제목');
+
+		const headings = page.getByRole('listbox').getByRole('option', { name: /제목/ });
+		await expect(headings).toHaveText([
+			/제목1/,
+			/제목2/,
+			/제목3/,
+			/제목4/,
+			/접을 수 있는 제목1/,
+			/접을 수 있는 제목2/,
+			/접을 수 있는 제목3/,
+			/접을 수 있는 제목4/,
+		]);
+	});
+
+	test('H4 마크다운은 제목으로 변환하고 H5와 H6 입력은 문단으로 유지한다', async ({ page }) => {
 		await page.goto('/write');
 		const editor = page.getByRole('textbox', { name: '게시글 내용' });
 		await editor.click();
@@ -1089,10 +1143,13 @@ test.describe('글 작성 브라우저 흐름', () => {
 
 		await page.keyboard.press('Enter');
 		await page.keyboard.type('##### 다섯째 문장');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('###### 여섯째 문장');
 		await expect(page.locator('.post-write-blocknote [data-content-type="heading"]')).toHaveCount(1);
-		await expect(page.locator('.post-write-blocknote [data-content-type="paragraph"]').last()).toContainText(
+		await expect(page.locator('.post-write-blocknote [data-content-type="paragraph"]')).toHaveText([
 			'##### 다섯째 문장',
-		);
+			'###### 여섯째 문장',
+		]);
 	});
 
 	test('제목과 본문 블록 핸들이 텍스트 줄의 세로 중앙에 놓인다', async ({ page }) => {
