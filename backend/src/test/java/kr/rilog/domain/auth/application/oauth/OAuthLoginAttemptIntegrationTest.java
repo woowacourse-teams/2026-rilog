@@ -182,7 +182,10 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
         assertThatThrownBy(() -> completeOAuthLogin.complete(GITHUB, AUTHORIZATION_CODE, state))
                 .isInstanceOf(RilogInfrastructureException.class);
 
-        assertInvalidState(completeOAuthLogin, state);
+        assertThatThrownBy(() -> completeOAuthLogin.complete(GITHUB, AUTHORIZATION_CODE, state))
+                .isInstanceOf(AuthException.class)
+                .extracting("errorInformation")
+                .isEqualTo(INVALID_OAUTH_STATE);
     }
 
     private String startLogin() {
@@ -199,11 +202,5 @@ class OAuthLoginAttemptIntegrationTest extends ServiceSupport {
         when(accessTokenClient.provider()).thenReturn(GITHUB);
         when(userClient.provider()).thenReturn(GITHUB);
         return new CompleteOAuthLogin(loginAttemptStore, List.of(accessTokenClient), List.of(userClient), loginUserService);
-    }
-
-    private void assertInvalidState(CompleteOAuthLogin completeOAuthLogin, String state) {
-        assertThatThrownBy(() -> completeOAuthLogin.complete(GITHUB, AUTHORIZATION_CODE, state))
-                .isInstanceOfSatisfying(AuthException.class, exception ->
-                        assertThat(exception.getErrorInformation()).isEqualTo(INVALID_OAUTH_STATE));
     }
 }

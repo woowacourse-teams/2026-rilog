@@ -135,8 +135,9 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
                 new AuthTokenPairIssuer(failingProvider, tokenProvider));
 
         assertThatThrownBy(() -> failingRotation.rotate(original))
-                .isInstanceOfSatisfying(AuthException.class, exception ->
-                        assertThat(exception.getErrorInformation()).isEqualTo(ACCESS_TOKEN_CONFIGURATION_INVALID));
+                .isInstanceOf(AuthException.class)
+                .extracting("errorInformation")
+                .isEqualTo(ACCESS_TOKEN_CONFIGURATION_INVALID);
         assertThat(rotationService.rotate(original).refreshToken()).isNotEqualTo(original);
     }
 
@@ -146,7 +147,10 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
         User pending = userRepository.save(UserFixture.pending());
         RefreshToken token = tokenProvider.issue(pending);
 
-        assertInvalid(token);
+        assertThatThrownBy(() -> rotationService.rotate(token))
+                .isInstanceOf(AuthException.class)
+                .extracting("errorInformation")
+                .isEqualTo(INVALID_REFRESH_TOKEN);
 
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM refresh_session", Integer.class))
                 .isZero();
@@ -158,7 +162,10 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
         RefreshToken token = tokenProvider.issue(completedUser());
         clock.fix(ISSUED_AT.plus(14, ChronoUnit.DAYS));
 
-        assertInvalid(token);
+        assertThatThrownBy(() -> rotationService.rotate(token))
+                .isInstanceOf(AuthException.class)
+                .extracting("errorInformation")
+                .isEqualTo(INVALID_REFRESH_TOKEN);
     }
 
     @Test
@@ -178,7 +185,10 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
         logoutService.logout(token);
         logoutService.logout(token);
 
-        assertInvalid(token);
+        assertThatThrownBy(() -> rotationService.rotate(token))
+                .isInstanceOf(AuthException.class)
+                .extracting("errorInformation")
+                .isEqualTo(INVALID_REFRESH_TOKEN);
     }
 
     @Test
@@ -221,11 +231,5 @@ class RefreshSessionIntegrationTest extends ServiceSupport {
 
     private User completedUser() {
         return userRepository.save(UserFixture.completedWithNicknameAndSlug("리로그", "rilog"));
-    }
-
-    private void assertInvalid(RefreshToken token) {
-        assertThatThrownBy(() -> rotationService.rotate(token))
-                .isInstanceOfSatisfying(AuthException.class, exception ->
-                        assertThat(exception.getErrorInformation()).isEqualTo(INVALID_REFRESH_TOKEN));
     }
 }

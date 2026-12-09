@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(prefix = "auth.session.cleanup", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class AuthSessionCleanupScheduler {
 
-    private static final String CLEANUP_CRON = "0 0 2 * * *";
+    private static final String CLEANUP_CRON = "${auth.session.cleanup.cron:0 0 2 * * *}";
     private static final String CLEANUP_ZONE = "Asia/Seoul";
 
     private final MysqlRefreshSessionStore refreshSessionStore;
