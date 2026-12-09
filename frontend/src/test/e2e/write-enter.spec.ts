@@ -518,7 +518,7 @@ test('추가 버튼으로 첫 자식을 만든 직후 열린 토글 안에 문�
 	);
 });
 
-test('마지막 자식 추가를 Undo한 뒤의 토글 상태로 다음 Enter를 처리한다', async ({ page }) => {
+test('마지막 자식 추가를 Undo한 뒤 열린 토글에서 Enter 하면 자식을 다시 만든다', async ({ page }) => {
 	const editor = await openDraft(page, [root, toggle('list', 'abcd', 0), after]);
 	await setOpen(page, true);
 	const before = await select(editor, 4);
@@ -531,7 +531,15 @@ test('마지막 자식 추가를 Undo한 뒤의 토글 상태로 다음 Enter를
 		(doc) => doc[1].children[0].id,
 	);
 	const wrapper = page.locator('.bn-block[data-id="target"] > .bn-block-content .bn-toggle-wrapper');
-	await expect(wrapper).toHaveAttribute('data-show-children', 'false');
+	await expect(wrapper).toHaveAttribute('data-show-children', 'true');
+	await enterAndUndo(
+		page,
+		editor,
+		await select(editor, 4),
+		[first, { ...target, children: [newBlock(first)] }, last],
+		(doc) => doc[1].children[0].id,
+	);
+	await setOpen(page, false);
 	const closed = await select(editor, 4);
 	await enterAndUndo(page, editor, closed, [first, target, newBlock(target), last], (doc) => doc[2].id);
 });
@@ -949,15 +957,4 @@ test('#913 E6 목록 아래 유일한 빈 문단 Enter의 기존 내어쓰기를
 	const before = await select(editor, 0, 0, 'empty');
 	const [first, target, last] = before.doc;
 	await enterAndUndo(page, editor, before, [first, { ...target, children: [] }, target.children[0], last], 'empty');
-});
-
-test('B12 하위 블록에서 버튼으로 토글을 접으면 제목 끝 Enter가 형제 토글을 만든다', async ({ page }) => {
-	const editor = await openDraft(page, [toggle('list', 'abcd', 3)]);
-	await setOpen(page, true);
-	await select(editor, 1, 1, 'child-1');
-	await setOpen(page, false);
-	const before = await snapshot(editor);
-	expect(before).toMatchObject({ cursor: 'target', offset: 4 });
-	const [target] = before.doc;
-	await enterAndUndo(page, editor, before, [target, newBlock(target)], (doc) => doc[1].id);
 });

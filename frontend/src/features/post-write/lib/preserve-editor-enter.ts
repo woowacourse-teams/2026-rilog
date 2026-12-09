@@ -6,8 +6,10 @@ import { finishKeyboardEdit, isToggle, isToggleContent, isToggleOpen } from './e
 const LIST_TYPES = new Set(['bulletListItem', 'numberedListItem', 'checkListItem']);
 
 export const preserveEditorEnter = createExtension(({ editor }) => {
+	const newSlashToggleIds = new Set<string>();
 	return {
 		key: 'rilog-preserve-editor-enter',
+		newSlashToggleIds,
 		runsBefore: [
 			'code-block-keyboard-shortcuts',
 			'toggle-list-item-shortcuts',
@@ -83,8 +85,11 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 					const isEmptyAfterSelection = node.content.size === to - from;
 					const isStart = from === 0 && !isEmptyAfterSelection;
 					const isEnd = to === node.content.size;
+					const isNewSlashToggle = isToggleBlock && newSlashToggleIds.delete(id);
 					const isOpenToggle =
 						isToggleBlock && isToggleOpen(view.nodeDOM(blockContent.beforePos), view.dom.ownerDocument, id);
+					// A new slash toggle starts with a title and creates its first child on Enter.
+					const enterEmptyToggle = isEmptyAfterSelection && isNewSlashToggle && isOpenToggle && selection.empty;
 
 					if (
 						!canConvertEmpty &&
@@ -94,7 +99,7 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 					)
 						return false;
 
-					if (selection.empty && node.content.size === 0 && (canConvertEmpty || isParentList)) {
+					if (selection.empty && node.content.size === 0 && !enterEmptyToggle && (canConvertEmpty || isParentList)) {
 						tr.setNodeMarkup(blockContent.beforePos, paragraph, node.attrs);
 						editor.setTextCursorPosition(id, 'start');
 					} else {

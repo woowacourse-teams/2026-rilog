@@ -127,9 +127,31 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 		});
 	};
 
+	const preserveToggleTitleWrapper = (event: InputEvent) => {
+		if (event.defaultPrevented || !event.cancelable || event.isComposing || !event.inputType.startsWith('delete')) {
+			return;
+		}
+		const [range] = event.getTargetRanges();
+		const view = editor.prosemirrorView;
+		if (!range || !view.dom.contains(range.startContainer) || !view.dom.contains(range.endContainer)) return;
+
+		editor.transact((tr) => {
+			const block = getBlockInfoFromSelection(tr);
+			if (!block.isBlockContainer || !isToggle(block) || block.blockContent.node.content.size === 0) return;
+			const from = view.posAtDOM(range.startContainer, range.startOffset);
+			const to = view.posAtDOM(range.endContainer, range.endOffset);
+			if (from !== block.blockContent.beforePos + 1 || to !== block.blockContent.afterPos - 1) return;
+
+			// Native deletion can flatten the toggle DOM when the last title text is removed.
+			event.preventDefault();
+			tr.delete(from, to);
+		});
+	};
+
 	return {
 		key: 'rilog-preserve-editor-delete',
 		runsBefore: ['nodeSelectionKeyboard'],
+		mount: ({ dom, signal }) => dom.addEventListener('beforeinput', preserveToggleTitleWrapper, { signal }),
 		keyboardShortcuts: {
 			Backspace: () => handleDelete(true),
 			Delete: () => handleDelete(false),
