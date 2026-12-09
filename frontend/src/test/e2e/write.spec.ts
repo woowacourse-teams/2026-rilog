@@ -431,6 +431,9 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(row.locator('.bn-block-content[data-content-type="paragraph"]')).toHaveCount(0);
 		await expect(paragraphs.filter({ hasText: '본문' })).toHaveCount(1);
 		await page.keyboard.press('Backspace');
+		await expect(row).toHaveCount(0);
+		await expect(images).toHaveCount(1);
+		await page.keyboard.press('ControlOrMeta+z');
 		await expect(row.locator('img')).toHaveCount(2);
 		await expect(row.locator('.bn-block-content[data-content-type="paragraph"]')).toHaveCount(0);
 		await expect(paragraphs.filter({ hasText: '본문' })).toHaveCount(1);
