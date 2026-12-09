@@ -220,11 +220,16 @@
 		[data-content-type='bulletListItem'],
 		[data-content-type='numberedListItem'],
 		[data-content-type='checkListItem'],
-		[data-content-type='toggleListItem'],
 		[data-content-type='quote']
 	)
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-body-line-height);
+}
+
+:is(.post-detail-body, .post-write-blocknote)
+	.bn-block-content[data-content-type='toggleListItem']
+	:is(.bn-inline-content, .bn-toggle-button) {
+	line-height: 1.5;
 }
 
 :is(.post-detail-body, .post-write-blocknote) .bn-block-content {
@@ -235,6 +240,35 @@
 	.bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph'])
 	+ .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph']) {
 	margin-top: var(--post-paragraph-space);
+}
+
+:is(.post-detail-body, .post-write-blocknote)
+	.bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper)
+	> .bn-block-group {
+	/* Separate the first child from the title without changing either line height. */
+	padding-block-start: 0.55rem;
+
+	&
+		> .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph'])
+		+ .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph']) {
+		margin-top: 0.85rem;
+	}
+}
+
+.post-detail-body .bn-toggle-wrapper > .bn-toggle-button {
+	align-self: start;
+	flex-shrink: 0;
+	margin-block-start: max(0px, calc((1lh - 24px) / 2));
+}
+
+.post-detail-body
+	.bn-block:has(> .bn-block-group > *)
+	> .bn-block-content[data-content-type='heading']
+	> div
+	> .bn-toggle-wrapper[data-show-children='true']
+	> .bn-inline-content {
+	/* Scale the extra separation for the published heading's responsive line height. */
+	margin-block-end: max(0px, calc(1lh - 1.8rem));
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -293,7 +327,7 @@
 	.bn-block-outer
 	> .bn-block
 	> .bn-block-content[data-content-type='heading']:not([data-level])
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-heading-1-line-height);
 }
 
@@ -309,7 +343,7 @@
 	.bn-block-outer
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='2']
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-heading-2-line-height);
 }
 
@@ -325,7 +359,7 @@
 	.bn-block-outer
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='3']
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-heading-3-line-height);
 }
 
