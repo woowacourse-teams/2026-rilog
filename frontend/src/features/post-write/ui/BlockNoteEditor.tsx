@@ -32,6 +32,7 @@ import { installTableExit } from '../lib/install-table-exit';
 import { keepImageRowSingleImage } from '../lib/keep-image-row-single-image';
 import { limitEditorHeadingLevels } from '../lib/limit-editor-heading-levels';
 import { POST_WRITE_SCHEMA } from '../lib/post-write-schema';
+import { preserveEditorDelete } from '../lib/preserve-editor-delete';
 import { preserveEditorEnter } from '../lib/preserve-editor-enter';
 import { getRecentCodeLanguage } from '../lib/recent-code-language';
 import { showUploadBlockError } from '../lib/show-upload-block-error';
@@ -223,7 +224,7 @@ export default function BlockNoteEditor({
 				? {}
 				: { initialContent: limitEditorHeadingLevels(initialBlocks) }),
 			schema: POST_WRITE_SCHEMA,
-			extensions: [preserveEditorEnter()],
+			extensions: [preserveEditorEnter(), preserveEditorDelete()],
 			dictionary: {
 				...ko,
 				slash_menu: slashMenuDictionary,
