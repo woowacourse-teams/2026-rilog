@@ -34,6 +34,7 @@ import { limitEditorHeadingLevels } from '../lib/limit-editor-heading-levels';
 import { POST_WRITE_SCHEMA } from '../lib/post-write-schema';
 import { preserveEditorDelete } from '../lib/preserve-editor-delete';
 import { preserveEditorEnter } from '../lib/preserve-editor-enter';
+import { preserveEditorTabFocus } from '../lib/preserve-editor-tab-focus';
 import { getRecentCodeLanguage } from '../lib/recent-code-language';
 import { showUploadBlockError } from '../lib/show-upload-block-error';
 import { slashMenuDictionary } from '../lib/slash-menu-dictionary';
@@ -224,7 +225,7 @@ export default function BlockNoteEditor({
 				? {}
 				: { initialContent: limitEditorHeadingLevels(initialBlocks) }),
 			schema: POST_WRITE_SCHEMA,
-			extensions: [preserveEditorEnter(), preserveEditorDelete()],
+			extensions: [preserveEditorEnter(), preserveEditorDelete(), preserveEditorTabFocus()],
 			dictionary: {
 				...ko,
 				slash_menu: slashMenuDictionary,
