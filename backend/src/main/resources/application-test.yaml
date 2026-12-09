@@ -8,6 +8,15 @@ spring:
       ddl-auto: create-drop
     open-in-view: false
 
+auth:
+  session:
+    cleanup:
+      enabled: false
+
+github:
+  oauth:
+    client-id: test-github-client-id
+
 internal-api:
   lambda:
     secret: test-internal-lambda-secret-at-least-32-chars
