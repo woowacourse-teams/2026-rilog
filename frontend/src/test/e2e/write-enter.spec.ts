@@ -850,3 +850,14 @@ test('#913 E6 목록 아래 유일한 빈 문단 Enter의 기존 내어쓰기를
 	const [first, target, last] = before.doc;
 	await enterAndUndo(page, editor, before, [first, { ...target, children: [] }, target.children[0], last], 'empty');
 });
+
+test('B12 하위 블록에서 버튼으로 토글을 접으면 제목 끝 Enter가 형제 토글을 만든다', async ({ page }) => {
+	const editor = await openDraft(page, [toggle('list', 'abcd', 3)]);
+	await setOpen(page, true);
+	await select(editor, 1, 1, 'child-1');
+	await setOpen(page, false);
+	const before = await snapshot(editor);
+	expect(before).toMatchObject({ cursor: 'target', offset: 4 });
+	const [target] = before.doc;
+	await enterAndUndo(page, editor, before, [target, newBlock(target)], (doc) => doc[1].id);
+});
