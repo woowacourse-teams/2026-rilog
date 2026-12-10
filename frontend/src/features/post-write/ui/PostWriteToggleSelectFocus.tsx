@@ -50,15 +50,13 @@ function ToggleSelectContent({ finalFocus, ...props }: ComponentProps<typeof def
 			{...props}
 			finalFocus={(interaction) => {
 				if (returnFocus?.current) return editor.domElement;
-				if (typeof finalFocus === 'object') return finalFocus.current;
+				if (finalFocus && typeof finalFocus === 'object') return finalFocus.current;
 				return typeof finalFocus === 'function' ? finalFocus(interaction) : (finalFocus ?? true);
 			}}
 		/>
 	);
 }
 
-const toggleSelectFocus = {
-	Select: { ...defaultSelect, Select: ToggleSelect, SelectContent: ToggleSelectContent },
-};
+ToggleSelect.Content = ToggleSelectContent;
 
-export default toggleSelectFocus;
+export default ToggleSelect;

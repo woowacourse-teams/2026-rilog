@@ -9,6 +9,11 @@ export const reserveToggleCreationForSlashMenu = createExtension(() => ({
 	keyboardShortcuts: { 'Mod-Shift-6': () => true },
 }));
 
+const toggleChanges = new WeakMap<
+	object,
+	{ listeners: Map<string, (hasChildren: boolean) => void>; unsubscribe: () => void }
+>();
+
 export function keepEmptyTogglesOpen<TType extends 'heading' | 'toggleListItem', TProps extends PropSchema>(
 	spec: BlockSpec<TType, TProps, 'inline'>,
 ): BlockSpec<TType, TProps, 'inline'> {
@@ -22,21 +27,36 @@ export function keepEmptyTogglesOpen<TType extends 'heading' | 'toggleListItem',
 					return render.call(this, block, editor);
 				}
 
-				// Subscribe before the native node view so we can read its state before it closes itself.
+				// Register before the native node views so we can read the pre-collapse DOM state.
+				let subscription = toggleChanges.get(editor);
+				if (!subscription) {
+					const listeners = new Map<string, (hasChildren: boolean) => void>();
+					const unsubscribe = editor.onChange(() => {
+						editor.prosemirrorState.doc.descendants((node) => {
+							if (node.type.name === 'blockContainer' && typeof node.attrs.id === 'string') {
+								listeners.get(node.attrs.id)?.(node.lastChild?.type.name === 'blockGroup');
+							}
+							return !node.isTextblock;
+						});
+					});
+					subscription = { listeners, unsubscribe };
+					toggleChanges.set(editor, subscription);
+				}
+
+				const nodeView = render.call(this, block, editor);
+				const wrapper = nodeView.dom.querySelector<HTMLElement>('.bn-toggle-wrapper');
+				const button = wrapper?.querySelector<HTMLButtonElement>(':scope > .bn-toggle-button');
 				let hadChildren = block.children.length > 0;
-				const unsubscribe = editor.onChange(() => {
-					const current = editor.getBlock(block.id);
-					const becameEmpty = hadChildren && current?.children.length === 0;
-					hadChildren = Boolean(current?.children.length);
-					if (becameEmpty && wrapper?.dataset.showChildren === 'true') {
+				const onChange = (hasChildren: boolean) => {
+					if (hadChildren && !hasChildren && wrapper?.dataset.showChildren === 'true') {
 						queueMicrotask(() => {
 							if (wrapper.isConnected && wrapper.dataset.showChildren === 'false') button?.click();
 						});
 					}
-				});
-				const nodeView = render.call(this, block, editor);
-				const wrapper = nodeView.dom.querySelector<HTMLElement>('.bn-toggle-wrapper');
-				const button = wrapper?.querySelector<HTMLButtonElement>(':scope > .bn-toggle-button');
+					hadChildren = hasChildren;
+				};
+				const { listeners, unsubscribe } = subscription;
+				listeners.set(block.id, onChange);
 				const moveCursorOutOfCollapsedChildren = () => {
 					if (wrapper?.dataset.showChildren !== 'false') return;
 
@@ -52,7 +72,11 @@ export function keepEmptyTogglesOpen<TType extends 'heading' | 'toggleListItem',
 					...nodeView,
 					destroy: () => {
 						button?.removeEventListener('click', moveCursorOutOfCollapsedChildren);
-						unsubscribe();
+						if (listeners.get(block.id) === onChange) listeners.delete(block.id);
+						if (listeners.size === 0) {
+							unsubscribe();
+							toggleChanges.delete(editor);
+						}
 						nodeView.destroy?.();
 					},
 				};
