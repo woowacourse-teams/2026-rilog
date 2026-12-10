@@ -257,8 +257,8 @@ test('B10 열린 토글의 역방향 부분 선택과 전체 선택', async ({ p
 		page,
 		editor,
 		full,
-		[first, { ...newBlock(first), id: 'target', children: target.children }, last],
-		'target',
+		[first, { ...target, content: [], children: [newBlock(first), ...target.children] }, last],
+		(doc) => doc[1].children[0].id,
 	);
 });
 
@@ -275,16 +275,12 @@ for (const kind of toggleKinds) {
 				await setOpen(page, open);
 				const before = await select(editor, anchor, head);
 				const [first, target, last] = before.doc;
-				const trimmed = { ...target, content: plain('a') };
-				const expected =
-					Math.abs(head - anchor) === 4
-						? [first, { ...newBlock(first), id: 'target', children: target.children }, last]
-						: open
-							? [first, { ...trimmed, children: [newBlock(first, 'd'), ...target.children] }, last]
-							: [first, trimmed, newBlock(target, 'd'), last];
-				await enterAndUndo(page, editor, before, expected, (doc) =>
-					Math.abs(head - anchor) === 4 ? 'target' : open ? doc[1].children[0].id : doc[2].id,
-				);
+				const full = Math.abs(head - anchor) === 4;
+				const trimmed = { ...target, content: plain(full ? '' : 'a') };
+				const expected = open
+					? [first, { ...trimmed, children: [newBlock(first, full ? '' : 'd'), ...target.children] }, last]
+					: [first, trimmed, newBlock(target, full ? '' : 'd'), last];
+				await enterAndUndo(page, editor, before, expected, (doc) => (open ? doc[1].children[0].id : doc[2].id));
 			}
 		});
 	}
@@ -302,11 +298,16 @@ for (const type of listTypes) {
 			const before = await select(editor, anchor, head);
 			const [first, item, last] = before.doc;
 			const freshProps = type === 'checkListItem' ? { ...item.props, checked: false } : item.props;
-			const expected =
-				Math.abs(head - anchor) === 4
-					? [first, { ...newBlock(first), id: 'target', children: item.children }, last]
-					: [first, newBlock(item, 'a', freshProps), { ...item, content: plain('d') }, last];
-			await enterAndUndo(page, editor, before, expected, 'target');
+			const full = Math.abs(head - anchor) === 4;
+			const expected = full
+				? [
+						first,
+						{ ...item, content: [], children: [] },
+						{ ...newBlock(item, '', freshProps), children: item.children },
+						last,
+					]
+				: [first, newBlock(item, 'a', freshProps), { ...item, content: plain('d') }, last];
+			await enterAndUndo(page, editor, before, expected, (doc) => (full ? doc[2].id : 'target'));
 		}
 	});
 }

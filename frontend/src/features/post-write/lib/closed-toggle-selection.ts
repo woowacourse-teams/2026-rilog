@@ -25,6 +25,7 @@ export function editSelectionWithClosedToggles(editor: Editor, tr: Transaction, 
 	const retainedIds: string[] = [];
 	tr.doc.nodesBetween(from, to, (node, pos) => {
 		if (node.type.name !== 'blockContainer') return;
+		if (action === 'delete' && pos >= from && pos + node.nodeSize <= to) return false;
 		const content = node.firstChild;
 		const children = node.lastChild;
 		const id: unknown = node.attrs.id;
@@ -73,7 +74,15 @@ export function editSelectionWithClosedToggles(editor: Editor, tr: Transaction, 
 		const boundary = tr.doc.resolve(edit.from);
 		const index = boundary.index();
 		if (edit.removeBlock && !boundary.parent.canReplace(index, index + 1)) {
-			// A column or block group still needs a text block when all of its visible blocks were selected.
+			if (
+				boundary.parent.type.name === 'blockGroup' &&
+				boundary.depth > 1 &&
+				boundary.node(-1).type === blockContainer
+			) {
+				tr.delete(boundary.before(), boundary.after());
+				continue;
+			}
+			// The document and columns require a block group with at least one block.
 			tr.replaceWith(
 				edit.from,
 				edit.to,

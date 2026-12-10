@@ -94,8 +94,7 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 					)
 						return false;
 
-					if (isEmptyAfterSelection && (canConvertEmpty || isParentList)) {
-						tr.deleteSelection();
+					if (selection.empty && node.content.size === 0 && (canConvertEmpty || isParentList)) {
 						tr.setNodeMarkup(blockContent.beforePos, paragraph, node.attrs);
 						editor.setTextCursorPosition(id, 'start');
 					} else {
@@ -111,12 +110,10 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 							(isParentTextBlock && !isStart && !isEnd) ||
 							(isToggleBlock && !insertChild && !(isHeading && isStart));
 						const content = insertBefore ? node.content.cut(0, from) : node.content.cut(to);
-						const newContent = keepType
-							? node.type.create(
-									blockNoteType === 'checkListItem' ? { ...node.attrs, checked: false } : node.attrs,
-									content,
-								)
-							: paragraph.create(null, content);
+						const attrs = { ...node.attrs };
+						if (blockNoteType === 'checkListItem') attrs.checked = false;
+						if (blockNoteType === 'numberedListItem') delete attrs.start;
+						const newContent = keepType ? node.type.create(attrs, content) : paragraph.create(null, content);
 						const newId: string = UniqueID.options.generateID();
 						const newBlock = blockContainer.create(
 							{ id: newId },
