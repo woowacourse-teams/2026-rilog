@@ -44,10 +44,10 @@ import { isTransientMediaUrl } from '../lib/validate-post-media';
 import '../styles/blocknote-theme.css';
 
 import CodeLanguageDropdownController from './CodeLanguageDropdown';
+import { toggleSelectFocus } from './post-write-toggle-select-focus';
 import PostWriteFilePanel from './PostWriteFilePanel';
 import PostWriteFormattingToolbar from './PostWriteFormattingToolbar';
 import PostWriteSideMenuController from './PostWriteSideMenuController';
-import toggleSelectFocus from './PostWriteToggleSelectFocus';
 
 const CODE_GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
