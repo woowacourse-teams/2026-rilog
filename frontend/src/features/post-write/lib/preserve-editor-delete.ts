@@ -8,7 +8,7 @@ import {
 
 import type { BlockInfo } from '@blocknote/core';
 
-import { finishKeyboardEdit, isToggle, isToggleOpen } from './editor-keyboard';
+import { finishKeyboardEdit, hasVisibleChildren, isToggle } from './editor-keyboard';
 
 export const preserveEditorDelete = createExtension(({ editor }) => {
 	const handleDelete = (backward: boolean) => {
@@ -53,20 +53,23 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			const adjacentPos = backward ? boundary.pos - adjacentNode.nodeSize : boundary.pos;
 			const adjacent = getBlockInfoFromResolvedPos(doc.resolve(adjacentPos));
 
+			const view = editor.prosemirrorView;
+			const firstChild = childContainer?.node.firstChild;
+			if (
+				!backward &&
+				(adjacent.blockNoteType === 'image' || adjacent.blockNoteType === 'columnList') &&
+				firstChild &&
+				hasVisibleChildren(block, view)
+			) {
+				editor.setTextCursorPosition(getNodeId(firstChild, doc), 'start');
+				tr.scrollIntoView();
+				return true;
+			}
+
 			const mergeAfterToggle = backward && blockNoteType === 'paragraph' && isToggle(adjacent);
 			let target: BlockInfo = adjacent;
 			if (mergeAfterToggle) {
-				const view = editor.prosemirrorView;
-				while (
-					target.isBlockContainer &&
-					isToggle(target) &&
-					target.childContainer &&
-					isToggleOpen(
-						view.nodeDOM(target.blockContent.beforePos),
-						view.dom.ownerDocument,
-						getNodeId(target.bnBlock.node, doc),
-					)
-				) {
+				while (target.isBlockContainer && target.childContainer && hasVisibleChildren(target, view)) {
 					const last = doc.resolve(target.childContainer.afterPos - 1);
 					target = getBlockInfoFromResolvedPos(doc.resolve(last.posAtIndex(last.index() - 1)));
 				}

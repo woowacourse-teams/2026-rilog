@@ -2,7 +2,7 @@ import { getBlockInfoFromSelection, SuggestionMenu } from '@blocknote/core';
 
 import type { PostWriteBlockNoteEditor } from './post-write-schema';
 
-import { finishKeyboardEdit, isToggle } from './editor-keyboard';
+import { finishKeyboardEdit, hasVisibleChildren, isToggle } from './editor-keyboard';
 
 /** Handle keys at image row boundaries before BlockNote's column editing shortcuts. */
 export const keepImageRowSingleImage = (editor: PostWriteBlockNoteEditor): (() => void) => {
@@ -67,6 +67,7 @@ export const keepImageRowSingleImage = (editor: PostWriteBlockNoteEditor): (() =
 		)
 			return;
 		if ($from.parentOffset !== (backward ? 0 : $from.parent.content.size)) return;
+		if (!backward && hasVisibleChildren(info, editor.prosemirrorView)) return;
 		if (backward && (isToggle(info) || (block.type !== 'paragraph' && $from.parent.content.size === 0))) return;
 
 		const image = backward ? adjacentRow.children.at(-1)?.children.at(-1) : adjacentRow.children[0]?.children[0];
