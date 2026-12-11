@@ -1,6 +1,5 @@
 'use client';
 
-import { SuggestionMenu } from '@blocknote/core/extensions';
 import { ko } from '@blocknote/core/locales';
 import { FilePanelController, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
@@ -24,7 +23,7 @@ import {
 	SLASH_MENU_INITIAL_HEIGHT,
 } from '../lib/calculate-slash-menu-layout';
 import { constrainEditorDragSelection } from '../lib/constrain-editor-drag-selection';
-import { isToggleOpen } from '../lib/editor-keyboard';
+import { isToggleContent } from '../lib/editor-keyboard';
 import { filterSlashMenuItems } from '../lib/filter-slash-menu-items';
 import { getPostWriteSlashMenuItems } from '../lib/get-post-write-slash-menu-items';
 import { installImageRowDrag } from '../lib/install-image-row-drag';
@@ -32,6 +31,7 @@ import { installTableExit } from '../lib/install-table-exit';
 import { keepImageRowSingleImage } from '../lib/keep-image-row-single-image';
 import { limitEditorHeadingLevels } from '../lib/limit-editor-heading-levels';
 import { limitEditorHeadingTransactions } from '../lib/limit-editor-heading-transactions';
+import { openRenderedToggle, reserveToggleCreationForSlashMenu } from '../lib/open-new-toggles';
 import { POST_WRITE_SCHEMA } from '../lib/post-write-schema';
 import { preserveEditorDelete } from '../lib/preserve-editor-delete';
 import { preserveEditorEnter } from '../lib/preserve-editor-enter';
@@ -44,6 +44,7 @@ import { isTransientMediaUrl } from '../lib/validate-post-media';
 import '../styles/blocknote-theme.css';
 
 import CodeLanguageDropdownController from './CodeLanguageDropdown';
+import { toggleSelectFocus } from './post-write-toggle-select-focus';
 import PostWriteFilePanel from './PostWriteFilePanel';
 import PostWriteFormattingToolbar from './PostWriteFormattingToolbar';
 import PostWriteSideMenuController from './PostWriteSideMenuController';
@@ -186,6 +187,7 @@ export default function BlockNoteEditor({
 	ref,
 }: PostEditorProps) {
 	const codeBlockSlashItemInProgress = useRef(false);
+	const toggleSlashItemInProgress = useRef(false);
 	const onMediaImportingChangeRef = useRef(onMediaImportingChange);
 
 	useEffect(() => {
@@ -230,6 +232,7 @@ export default function BlockNoteEditor({
 				preserveEditorEnter(),
 				preserveEditorDelete(),
 				preserveEditorTabFocus(),
+				reserveToggleCreationForSlashMenu(),
 				limitEditorHeadingTransactions(),
 			],
 			dictionary: {
@@ -255,41 +258,6 @@ export default function BlockNoteEditor({
 
 	useEffect(() => connectEditor(editor), [connectEditor, editor]);
 
-	const newToggleIds = useRef(new Set<string>());
-	useEffect(() => {
-		const element = editor.domElement;
-		if (!element) return;
-		const enterToggleBody = (event: KeyboardEvent) => {
-			if (
-				event.key !== 'Enter' ||
-				event.isComposing ||
-				event.keyCode === 229 ||
-				editor.getExtension(SuggestionMenu)?.shown() ||
-				event.shiftKey ||
-				event.ctrlKey ||
-				event.metaKey ||
-				event.altKey ||
-				!(event.target instanceof Node) ||
-				!element.contains(event.target)
-			)
-				return;
-			const block = editor.getTextCursorPosition().block;
-			if (block.type !== 'toggleListItem' || !newToggleIds.current.has(block.id)) return;
-			const content = element.querySelector(`.bn-block[data-id="${CSS.escape(block.id)}"] > .bn-block-content`);
-			if (!isToggleOpen(content, element.ownerDocument, block.id)) {
-				newToggleIds.current.delete(block.id);
-				return;
-			}
-			const child = block.children[0];
-			if (!child) return;
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			newToggleIds.current.delete(block.id);
-			editor.setTextCursorPosition(child.id, 'start');
-		};
-		element.ownerDocument.addEventListener('keydown', enterToggleBody, true);
-		return () => element.ownerDocument.removeEventListener('keydown', enterToggleBody, true);
-	}, [editor]);
 	usePostWriteTransferUpload(editor);
 	useEffect(() => installImageRowDrag(editor), [editor]);
 	useEffect(() => installTableExit(editor), [editor]);
@@ -298,7 +266,29 @@ export default function BlockNoteEditor({
 	useEffect(
 		() =>
 			editor.onChange((currentEditor, context) => {
+				const enterExtension = currentEditor.getExtension(preserveEditorEnter);
 				for (const change of context.getChanges()) {
+					const { block } = change;
+					const isToggle = isToggleContent(block.type, block.type === 'heading' && block.props.isToggleable);
+					if (change.type === 'delete' || !isToggle) enterExtension?.newSlashToggleIds.delete(block.id);
+					if (
+						change.source.type === 'local' &&
+						isToggle &&
+						!enterExtension?.closedToggleSplitIds.has(block.id) &&
+						((change.type === 'insert' && toggleSlashItemInProgress.current) ||
+							(change.type === 'update' &&
+								!isToggleContent(
+									change.prevBlock.type,
+									change.prevBlock.type === 'heading' && change.prevBlock.props.isToggleable,
+								)))
+					) {
+						if (toggleSlashItemInProgress.current && block.children.length === 0) {
+							enterExtension?.newSlashToggleIds.add(block.id);
+						}
+						// Let the toolbar finish handling its selection before clicking the rendered toggle.
+						queueMicrotask(() => openRenderedToggle(currentEditor, block.id));
+					}
+
 					if (
 						(change.block.type === 'image' ||
 							change.block.type === 'file' ||
@@ -416,6 +406,7 @@ export default function BlockNoteEditor({
 	return (
 		<div className="post-write-blocknote">
 			<BlockNoteView
+				shadCNComponents={toggleSelectFocus}
 				editor={editor}
 				theme="light"
 				slashMenu={false}
@@ -435,14 +426,19 @@ export default function BlockNoteEditor({
 					triggerCharacter="/"
 					getItems={(query) => Promise.resolve(filterSlashMenuItems(getPostWriteSlashMenuItems(editor), query))}
 					onItemClick={(item) => {
-						if ('key' in item && item.key === 'toggle_list') {
-							item.onItemClick();
-							const block = editor.getTextCursorPosition().block;
-							if (block.type === 'toggleListItem' && block.children.length === 0) {
-								// Adding the first child opens the toggle through BlockNote's own change handler.
-								editor.updateBlock(block, { children: [{ type: 'paragraph' }] });
-								editor.setTextCursorPosition(block.id, 'end');
-								newToggleIds.current.add(block.id);
+						if (
+							'key' in item &&
+							(item.key === 'toggle_list' ||
+								item.key === 'toggle_heading' ||
+								item.key === 'toggle_heading_2' ||
+								item.key === 'toggle_heading_3' ||
+								item.key === 'toggle_heading_4')
+						) {
+							toggleSlashItemInProgress.current = true;
+							try {
+								item.onItemClick();
+							} finally {
+								toggleSlashItemInProgress.current = false;
 							}
 						} else if ('key' in item && item.key === 'code_block') {
 							codeBlockSlashItemInProgress.current = true;

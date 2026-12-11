@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PostEditorHandle } from '../model/post-editor';
 import type { Block } from '@blocknote/core';
+import type * as blockNoteShadcn from '@blocknote/shadcn';
 import type { ReactNode } from 'react';
 
 import * as uploadsApi from '@/shared/api/uploads/api';
@@ -18,6 +19,7 @@ interface MockEditor {
 	domElement: HTMLDivElement;
 	focus: () => void;
 	getBlock: (id: string) => unknown;
+	getExtension: () => undefined;
 	onChange: (callback: unknown) => () => void;
 	transact: (callback: (transaction: { setMeta: (key: string, value: unknown) => void }) => void) => void;
 	updateBlock: (block: unknown, update: unknown) => void;
@@ -56,7 +58,8 @@ vi.mock('@blocknote/react', () => ({
 	},
 }));
 
-vi.mock('@blocknote/shadcn', () => ({
+vi.mock('@blocknote/shadcn', async (importOriginal) => ({
+	...(await importOriginal<typeof blockNoteShadcn>()),
 	BlockNoteView: ({
 		children,
 		onChange,
@@ -110,6 +113,7 @@ describe('BlockNoteEditor', () => {
 			domElement: editorElement,
 			focus: focusEditor,
 			getBlock,
+			getExtension: () => undefined,
 			onChange: (callback) => {
 				editorChangeCallback = callback;
 				return () => undefined;
