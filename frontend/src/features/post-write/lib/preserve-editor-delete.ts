@@ -8,7 +8,7 @@ import {
 
 import type { BlockInfo } from '@blocknote/core';
 
-import { finishKeyboardEdit, hasVisibleChildren, isToggle } from './editor-keyboard';
+import { finishKeyboardEdit, hasVisibleChildren, isToggle, isToggleOpen } from './editor-keyboard';
 
 export const preserveEditorDelete = createExtension(({ editor }) => {
 	const handleDelete = (backward: boolean) => {
@@ -42,10 +42,6 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			}
 			const offset = backward ? 0 : blockContent.node.content.size;
 			if ($from.parentOffset !== offset) return false;
-			// Toggle titles and empty formatted blocks keep their first Backspace conversion.
-			if (backward && (isToggle(block) || (blockNoteType !== 'paragraph' && blockContent.node.content.size === 0))) {
-				return false;
-			}
 
 			const boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
 			const adjacentNode = backward ? boundary.nodeBefore : boundary.nodeAfter;
@@ -54,6 +50,37 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			const adjacent = getBlockInfoFromResolvedPos(doc.resolve(adjacentPos));
 
 			const view = editor.prosemirrorView;
+			const [previous, next] = backward ? [adjacent, block] : [block, adjacent];
+			if (
+				previous.isBlockContainer &&
+				next.isBlockContainer &&
+				isToggle(previous) &&
+				isToggle(next) &&
+				previous.blockContent.node.type === next.blockContent.node.type &&
+				previous.blockContent.node.content.size > 0 &&
+				next.blockContent.node.content.size === 0 &&
+				!next.childContainer
+			) {
+				const previousId = getNodeId(previous.bnBlock.node, doc);
+				const nextId = getNodeId(next.bnBlock.node, doc);
+				const ownerDocument = view.dom.ownerDocument;
+				if (
+					!isToggleOpen(view.nodeDOM(previous.blockContent.beforePos), ownerDocument, previousId) &&
+					!isToggleOpen(view.nodeDOM(next.blockContent.beforePos), ownerDocument, nextId)
+				) {
+					// Remove the empty sibling without merging the closed title with its hidden children.
+					tr.delete(next.bnBlock.beforePos, next.bnBlock.afterPos);
+					editor.setTextCursorPosition(previousId, 'end');
+					finishKeyboardEdit(tr);
+					return true;
+				}
+			}
+
+			// Toggle titles and empty formatted blocks keep their first Backspace conversion.
+			if (backward && (isToggle(block) || (blockNoteType !== 'paragraph' && blockContent.node.content.size === 0))) {
+				return false;
+			}
+
 			const firstChild = childContainer?.node.firstChild;
 			if (
 				!backward &&

@@ -377,3 +377,63 @@ test('이미지 뒤의 여러 블록에 걸친 Delete는 선택 범위만 삭제
 	expect((await snapshot(editor)).doc[0]).toEqual(before.doc[0]);
 	expect((await snapshot(editor)).doc.slice(1)).toMatchObject([{ type: 'paragraph', content: [] }]);
 });
+
+for (const key of ['Backspace', 'Delete'] as const) {
+	for (const stored of [null, 'false'] as const) {
+		test(`R5 닫힌 토글에서 Enter와 ${key} 반복 (저장 상태 ${stored})`, async ({ page }) => {
+			await page.addInitScript((value) => {
+				if (value === null) localStorage.removeItem('toggle-target');
+				else localStorage.setItem('toggle-target', value);
+			}, stored);
+			const editor = await openDraft(page, [toggle('target', [paragraph('child', 'hidden')])]);
+			const targetWrapper = page.locator('.bn-block[data-id="target"] > .bn-block-content .bn-toggle-wrapper');
+			const initial = await select(editor, 6);
+			const storage = (id: string) => page.evaluate((blockId) => localStorage.getItem(`toggle-${blockId}`), id);
+			for (let repeat = 0; repeat < 3; repeat++) {
+				await select(editor, 6);
+				await expect(targetWrapper).toHaveAttribute('data-show-children', 'false');
+				expect(await storage('target')).toBe(stored);
+				await page.keyboard.press('Enter');
+				const entered = await snapshot(editor);
+				const sibling = entered.doc[1];
+				expect(entered).toMatchObject({
+					doc: [initial.doc[0], { type: 'toggleListItem', children: [], content: [] }],
+					cursor: sibling.id,
+					offset: 0,
+					focus: true,
+				});
+				const siblingWrapper = page.locator(
+					`.bn-block[data-id="${sibling.id}"] > .bn-block-content .bn-toggle-wrapper`,
+				);
+				await expect(siblingWrapper).toHaveAttribute('data-show-children', 'false');
+				expect(await storage(sibling.id)).toBeNull();
+				if (key === 'Delete') await select(editor, 6);
+				await page.keyboard.press(key);
+				const removed = await snapshot(editor);
+				expect.soft(removed).toMatchObject({ doc: initial.doc, cursor: 'target', offset: 6, focus: true });
+				expect.soft(await targetWrapper.getAttribute('data-show-children')).toBe('false');
+				expect.soft(await storage('target')).toBe(stored);
+
+				await page.keyboard.press('ControlOrMeta+z');
+				expect((await snapshot(editor)).doc).toEqual(entered.doc);
+				await expect(siblingWrapper).toHaveAttribute('data-show-children', 'false');
+				await page.keyboard.press('ControlOrMeta+Shift+z');
+				expect((await snapshot(editor)).doc).toEqual(removed.doc);
+				expect.soft(await targetWrapper.getAttribute('data-show-children')).toBe('false');
+				expect.soft(await storage('target')).toBe(stored);
+				if (
+					repeat < 2 &&
+					(removed.doc.length !== initial.doc.length || removed.cursor !== 'target' || removed.offset !== 6)
+				) {
+					await page.keyboard.press('ControlOrMeta+z');
+					await page.keyboard.press('ControlOrMeta+z');
+					await setOpen(page, false);
+					await page.evaluate((value) => {
+						if (value === null) localStorage.removeItem('toggle-target');
+						else localStorage.setItem('toggle-target', value);
+					}, stored);
+				}
+			}
+		});
+	}
+}
