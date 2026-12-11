@@ -2,6 +2,7 @@
 
 import { blockHasType } from '@blocknote/core';
 import {
+	blockTypeSelectItems,
 	FormattingToolbar,
 	FormattingToolbarController,
 	getFormattingToolbarItems,
@@ -11,6 +12,8 @@ import {
 	useEditorState,
 } from '@blocknote/react';
 import { useCallback, useState } from 'react';
+
+import { TOGGLE_HEADING_4_TITLE } from '../lib/slash-menu-dictionary';
 
 import PostWriteFilePanel from './PostWriteFilePanel';
 
@@ -78,15 +81,31 @@ function PostWriteFileReplaceButton() {
 }
 
 export default function PostWriteFormattingToolbar() {
-	const toolbar = useCallback(
-		() => (
+	const editor = useBlockNoteEditor();
+	const toolbar = useCallback(() => {
+		const headingLevels = editor.schema.blockSchema.heading.propSchema.level.values;
+		const blockTypes = blockTypeSelectItems(editor.dictionary).filter(
+			(item) => item.type !== 'heading' || headingLevels.some((level) => level === item.props?.level),
+		);
+		const heading4 = blockTypes.find((item) => item.type === 'heading' && item.props?.level === 4);
+		const lastToggleHeading = blockTypes.findLastIndex(
+			(item) => item.type === 'heading' && item.props?.isToggleable === true,
+		);
+		if (heading4 && lastToggleHeading !== -1) {
+			blockTypes.splice(lastToggleHeading + 1, 0, {
+				...heading4,
+				name: TOGGLE_HEADING_4_TITLE,
+				props: { level: 4, isToggleable: true },
+			});
+		}
+
+		return (
 			<FormattingToolbar>
-				{getFormattingToolbarItems().map((item) =>
+				{getFormattingToolbarItems(blockTypes).map((item) =>
 					item.key === 'replaceFileButton' ? <PostWriteFileReplaceButton key={item.key} /> : item,
 				)}
 			</FormattingToolbar>
-		),
-		[],
-	);
+		);
+	}, [editor]);
 	return <FormattingToolbarController formattingToolbar={toolbar} />;
 }

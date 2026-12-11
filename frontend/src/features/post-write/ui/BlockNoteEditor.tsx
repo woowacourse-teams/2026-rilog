@@ -31,9 +31,11 @@ import { installImageRowDrag } from '../lib/install-image-row-drag';
 import { installTableExit } from '../lib/install-table-exit';
 import { keepImageRowSingleImage } from '../lib/keep-image-row-single-image';
 import { limitEditorHeadingLevels } from '../lib/limit-editor-heading-levels';
+import { limitEditorHeadingTransactions } from '../lib/limit-editor-heading-transactions';
 import { POST_WRITE_SCHEMA } from '../lib/post-write-schema';
 import { preserveEditorDelete } from '../lib/preserve-editor-delete';
 import { preserveEditorEnter } from '../lib/preserve-editor-enter';
+import { preserveEditorTabFocus } from '../lib/preserve-editor-tab-focus';
 import { getRecentCodeLanguage } from '../lib/recent-code-language';
 import { showUploadBlockError } from '../lib/show-upload-block-error';
 import { slashMenuDictionary } from '../lib/slash-menu-dictionary';
@@ -224,7 +226,12 @@ export default function BlockNoteEditor({
 				? {}
 				: { initialContent: limitEditorHeadingLevels(initialBlocks) }),
 			schema: POST_WRITE_SCHEMA,
-			extensions: [preserveEditorEnter(), preserveEditorDelete()],
+			extensions: [
+				preserveEditorEnter(),
+				preserveEditorDelete(),
+				preserveEditorTabFocus(),
+				limitEditorHeadingTransactions(),
+			],
 			dictionary: {
 				...ko,
 				slash_menu: slashMenuDictionary,
@@ -312,11 +319,6 @@ export default function BlockNoteEditor({
 					}
 
 					if (change.source.type === 'undo' || change.source.type === 'redo') {
-						continue;
-					}
-
-					if (change.block.type === 'heading' && change.block.props.level > 4) {
-						currentEditor.updateBlock(change.block, { props: { level: 4 } });
 						continue;
 					}
 

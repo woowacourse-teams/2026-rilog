@@ -233,18 +233,6 @@ describe('BlockNoteEditor', () => {
 		expect(updateBlock).not.toHaveBeenCalled();
 	});
 
-	it('붙여넣기 등으로 들어온 H5와 H6을 H4로 제한한다', () => {
-		render(<BlockNoteEditor onChange={vi.fn()} onReady={vi.fn()} uploadFile={defaultUploadFile} />);
-		const callback = editorChangeCallback as (editor: MockEditor, context: { getChanges: () => unknown[] }) => void;
-		const editor = useCreateBlockNote.mock.results.at(-1)?.value as MockEditor;
-		const heading = { id: 'pasted-h5', type: 'heading', props: { level: 5 }, content: [] };
-
-		callback(editor, {
-			getChanges: () => [{ type: 'insert', source: { type: 'paste' }, block: heading, prevBlock: undefined }],
-		});
-		expect(updateBlock).toHaveBeenCalledWith(heading, { props: { level: 4 } });
-	});
-
 	it('base64 또는 임시 주소가 있는 미디어 블록이 생성되면 url을 비우고 오류 블록으로 전환한다', async () => {
 		render(<BlockNoteEditor onChange={vi.fn()} onReady={vi.fn()} uploadFile={defaultUploadFile} />);
 		const callback = editorChangeCallback as (editor: MockEditor, context: { getChanges: () => unknown[] }) => void;
