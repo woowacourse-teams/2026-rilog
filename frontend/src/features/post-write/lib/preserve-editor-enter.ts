@@ -98,12 +98,11 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 						tr.setNodeMarkup(blockContent.beforePos, paragraph, node.attrs);
 						editor.setTextCursorPosition(id, 'start');
 					} else {
-						const firstChildType = childContainer?.node.firstChild?.firstChild?.type.name;
-						const moveChildren =
-							isParentList && !isStart && isEnd && firstChildType !== blockNoteType ? childContainer : undefined;
+						const moveChildren = (isParagraph || isList) && isEnd && node.content.size > 0 ? childContainer : undefined;
 						const insertChild =
 							!isStart &&
-							(isToggleBlock ? isOpenToggle : isEnd && (isParentTextBlock || (isParentList && !moveChildren)));
+							!moveChildren &&
+							(isToggleBlock ? isOpenToggle : isEnd && (isParentTextBlock || isParentList));
 						const insertBefore = isStart || (!isEnd && (isParentTextBlock || isParentList));
 						const keepType =
 							isParentList ||
@@ -134,7 +133,7 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 								}
 							} else {
 								if (moveChildren) {
-									// Move the child group as a whole when the first child is a different type.
+									// Keep the child IDs and order when the trailing sibling takes the group.
 									tr.delete(tr.mapping.map(moveChildren.beforePos), tr.mapping.map(moveChildren.afterPos));
 								}
 								tr.insert(tr.mapping.map(bnBlock.afterPos), newBlock);

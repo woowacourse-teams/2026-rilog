@@ -143,23 +143,32 @@ for (const kind of toggleKinds) {
 }
 
 for (const type of listTypes) {
-	test(`B7a/B8/B9 첫 자식이 같은 목록인 ${type} 끝·중간·맨 앞`, async ({ page }) => {
+	test(`R1/R2 첫 자식이 같은 목록인 ${type} 끝·중간·맨 앞·선택`, async ({ page }) => {
 		const targetFixture = listFixture(type, [{ ...listFixture(type, []), id: 'first-item' }, ...children]);
 		const editor = await openDraft(page, [{ ...root, children: [targetFixture] }, after]);
-		for (const offset of [4, 2, 0]) {
-			const before = await select(editor, offset);
+		for (const [anchor, head] of [
+			[4, 4],
+			[2, 2],
+			[0, 0],
+			[2, 4],
+			[4, 2],
+			[0, 4],
+			[4, 0],
+		]) {
+			const before = await select(editor, anchor, head);
+			const offset = Math.min(anchor, head);
+			const endsAtBlockEnd = Math.max(anchor, head) === 4;
 			const [parent, last] = before.doc;
 			const [target] = parent.children;
 			const freshProps = type === 'checkListItem' ? { ...target.props, checked: false } : target.props;
-			const expected =
-				offset === 4
-					? [{ ...target, children: [newBlock(target, '', freshProps), ...target.children] }]
-					: [
-							newBlock(target, 'abcd'.slice(0, offset), freshProps),
-							{ ...target, content: plain('abcd'.slice(offset)) },
-						];
+			const expected = endsAtBlockEnd
+				? [
+						{ ...target, content: plain('abcd'.slice(0, offset)), children: [] },
+						{ ...newBlock(target, '', freshProps), children: target.children },
+					]
+				: [newBlock(target, 'abcd'.slice(0, offset), freshProps), { ...target, content: plain('abcd'.slice(offset)) }];
 			await enterAndUndo(page, editor, before, [{ ...parent, children: expected }, last], (doc) =>
-				offset === 4 ? doc[0].children[0].children[0].id : 'target',
+				endsAtBlockEnd ? doc[0].children[1].id : 'target',
 			);
 		}
 	});
@@ -322,7 +331,14 @@ for (const key of ['Enter', 'Backspace', 'Delete']) {
 		await page.keyboard.press(key);
 		const result = await snapshot(editor);
 		expect(result.doc.find((block) => block.id === target.id)?.children).toEqual(target.children);
-		expect(result.doc).toEqual([first, { ...target, content: plain('ab') }, { ...last, content: plain('ter') }]);
+		expect(result.doc).toEqual([
+			first,
+			{ ...target, content: plain('ab') },
+			key === 'Enter'
+				? { ...target, id: last.id, content: plain('ter'), children: [] }
+				: { ...last, content: plain('ter') },
+		]);
+		if (key === 'Enter') await expectClosedToggle(page, last.id);
 		expect(result).toMatchObject({
 			focus: true,
 			cursor: key === 'Enter' ? 'after' : 'target',
@@ -590,7 +606,7 @@ test('이미지 행 앞뒤 문단의 Enter에서 열과 이미지 구조를 유�
 });
 
 for (const offset of [0, 2, 4]) {
-	test(`#920 Tab으로 들여쓴 자식의 부모를 유지한다 (Enter 위치 ${offset})`, async ({ page }) => {
+	test(`R1 Tab으로 들여쓴 문단의 Enter에서 자식 위치를 유지한다 (Enter 위치 ${offset})`, async ({ page }) => {
 		const editor = await openDraft(page, [root, paragraph('target', 'abcd'), paragraph('child', 'child'), after]);
 		await select(editor, 0, 0, 'child');
 		await page.keyboard.press('Tab');
@@ -600,11 +616,89 @@ for (const offset of [0, 2, 4]) {
 
 		const expected =
 			offset === 4
-				? [first, { ...target, children: [newBlock(first), ...target.children] }, last]
+				? [first, { ...target, children: [] }, { ...newBlock(target), children: target.children }, last]
 				: [first, newBlock(target, 'abcd'.slice(0, offset)), { ...target, content: plain('abcd'.slice(offset)) }, last];
-		await enterAndUndo(page, editor, before, expected, (doc) => (offset === 4 ? doc[1].children[0].id : target.id));
+		await enterAndUndo(page, editor, before, expected, (doc) => (offset === 4 ? doc[2].id : target.id));
 	});
 }
+
+async function expectClosedToggle(page: Page, id: string) {
+	const wrapper = page.locator(`.bn-block[data-id="${id}"] > .bn-block-content .bn-toggle-wrapper`);
+	await expect(wrapper).toHaveAttribute('data-show-children', 'false');
+}
+
+for (const layout of ['no-children', 'nested', 'columns'] as const) {
+	test(`R3 닫힌 토글에서 시작한 역방향 선택의 오른쪽 끝을 형제 토글로 유지한다 (${layout})`, async ({ page }) => {
+		const target = toggle(layout === 'nested' ? 2 : 'list', 'abcd', layout === 'no-children' ? 0 : 1);
+		const fixture: Fixture =
+			layout === 'columns'
+				? [
+						{
+							id: 'columns',
+							type: 'columnList',
+							children: [
+								{ id: 'left', type: 'column', props: { width: 1 }, children: [target] },
+								{ id: 'right', type: 'column', props: { width: 1 }, children: [after, paragraph('keep', 'keep')] },
+							],
+						},
+					]
+				: layout === 'nested'
+					? [{ ...root, children: [target] }, after]
+					: [target, after];
+		const editor = await openDraft(page, fixture);
+		await setOpen(page, false);
+		const before = await selectAcross(editor, { id: 'after', offset: 2 }, { id: 'target', offset: 2 });
+		const [first] = before.doc;
+		const original =
+			layout === 'columns' ? first.children[0].children[0] : layout === 'nested' ? first.children[0] : first;
+		const siblings = [
+			{ ...original, content: plain('ab') },
+			{ ...original, id: 'after', content: plain('ter'), children: [] },
+		];
+		const expected =
+			layout === 'columns'
+				? [
+						{
+							...first,
+							children: [
+								{ ...first.children[0], children: siblings },
+								{ ...first.children[1], children: first.children[1].children.slice(1) },
+							],
+						},
+					]
+				: layout === 'nested'
+					? [{ ...first, children: siblings }]
+					: siblings;
+		await page.keyboard.press('Enter');
+		expect(await snapshot(editor)).toMatchObject({ doc: expected, cursor: 'after', offset: 0, focus: true });
+		await expectClosedToggle(page, 'target');
+		await expectClosedToggle(page, 'after');
+		await page.keyboard.press('ControlOrMeta+z');
+		expect((await snapshot(editor)).doc).toEqual(before.doc);
+	});
+}
+
+test('R4 토글 하위 안내는 유일한 빈 문단에 표시되고 추가 빈 줄은 포커스될 때만 자리 표시를 보인다', async ({
+	page,
+}) => {
+	const editor = await openDraft(page, [{ ...toggle('list', 'abcd', 0), children: [paragraph('empty')] }]);
+	await setOpen(page, true);
+	await select(editor, 4);
+	const guideContent = (id: string) =>
+		page
+			.locator(`.bn-block[data-id="${id}"] > .bn-block-content`)
+			.evaluate((element) => getComputedStyle(element, '::after').content);
+	const guide = '마크다운 단축 문법을 사용할 수 있습니다.';
+	expect(await guideContent('empty')).toContain(guide);
+	await select(editor, 0, 0, 'empty');
+	await page.keyboard.press('Enter');
+	const { cursor } = await snapshot(editor);
+	expect(cursor).not.toBe('empty');
+	expect(await guideContent(cursor)).toContain(guide);
+	await select(editor, 4);
+	expect(await guideContent('empty')).not.toContain(guide);
+	expect(await guideContent(cursor)).not.toContain(guide);
+});
 
 test('#920 자식 없는 문단 맨 앞 Enter는 원래 문단의 ID와 내용을 유지한다', async ({ page }) => {
 	const editor = await openDraft(page, [root, paragraph('target', 'abcd'), after]);
@@ -641,9 +735,11 @@ for (const [anchor, head] of [
 	[3, 1],
 	[0, 2],
 	[2, 4],
+	[4, 2],
+	[0, 4],
 	[4, 0],
 ]) {
-	test(`#920 서식 있는 문단의 Enter가 자식과 남은 서식을 유지한다 (${anchor}→${head})`, async ({ page }) => {
+	test(`R1/R2 서식 있는 문단의 Enter가 자식과 남은 서식을 유지한다 (${anchor}→${head})`, async ({ page }) => {
 		const editor = await openDraft(page, [{ ...root, children: [styledParagraph] }, after]);
 		const before = await select(editor, anchor, head);
 		const [parent, last] = before.doc;
@@ -654,10 +750,13 @@ for (const [anchor, head] of [
 		const suffix = to < 4 ? [{ type: 'text', text: 'cd'.slice(to - 2), styles: { italic: true } }] : [];
 		const expected =
 			to === 4
-				? [{ ...target, content: prefix, children: [newBlock(parent), ...target.children] }]
+				? [
+						{ ...target, content: prefix, children: [] },
+						{ ...newBlock(parent), children: target.children },
+					]
 				: [from ? { ...newBlock(target), content: prefix } : newBlock(parent), { ...target, content: suffix }];
 		await enterAndUndo(page, editor, before, [{ ...parent, children: expected }, last], (doc) =>
-			to === 4 ? doc[0].children[0].children[0].id : target.id,
+			to === 4 ? doc[0].children[1].id : target.id,
 		);
 	});
 }

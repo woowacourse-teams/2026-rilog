@@ -46,7 +46,15 @@ afterEach(() => {
 });
 
 it('시작 번호를 지정한 부모 목록을 분할하면 원래 항목에만 시작 번호가 남는다', () => {
-	setup([{ id: 'list', type: 'numberedListItem', props: { start: 7 }, content: 'item', children: [child] }]);
+	setup([
+		{
+			id: 'list',
+			type: 'numberedListItem',
+			props: { start: 7 },
+			content: 'item',
+			children: [{ id: 'child', type: 'numberedListItem', content: 'child' }],
+		},
+	]);
 	editor.setTextCursorPosition('list', 'end');
 
 	press('Enter');
@@ -55,6 +63,7 @@ it('시작 번호를 지정한 부모 목록을 분할하면 원래 항목에만
 	expect(editor.document[0].props).toHaveProperty('start', 7);
 	expect(editor.document[1].type).toBe('numberedListItem');
 	expect(editor.document[1].props).not.toHaveProperty('start', 7);
+	expect(editor.document[1].children.map(({ id }) => id)).toEqual(['child']);
 });
 
 it.each(['toggleListItem', 'bulletListItem'] as const)(
@@ -67,6 +76,20 @@ it.each(['toggleListItem', 'bulletListItem'] as const)(
 
 		expect(editor.getBlock('title')?.type).toBe(type);
 		expect(editor.getBlock('child')).toBeDefined();
+	},
+);
+
+it.each(['paragraph', 'bulletListItem', 'numberedListItem', 'checkListItem'] as const)(
+	'전체 선택 후 Enter에서 %s 유형은 유지하고 자식은 형제로 옮긴다',
+	(type) => {
+		setup([{ id: 'title', type, content: 'item', children: [child] }]);
+		selectTitle('title');
+
+		press('Enter');
+
+		expect(editor.getBlock('title')).toMatchObject({ type, content: [], children: [] });
+		expect(editor.document[1]).toMatchObject({ type, content: [], children: [{ id: 'child' }] });
+		expect(editor.getTextCursorPosition().block.id).toBe(editor.document[1].id);
 	},
 );
 
