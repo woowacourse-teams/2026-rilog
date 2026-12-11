@@ -59,7 +59,12 @@ function splitClosedToggleSelection(
 	}
 }
 
-export function editSelectionWithClosedToggles(editor: Editor, tr: Transaction, action: 'enter' | 'delete') {
+export function editSelectionWithClosedToggles(
+	editor: Editor,
+	tr: Transaction,
+	action: 'enter' | 'delete',
+	onClosedToggleSplit?: (id: string) => void,
+) {
 	const { selection } = tr;
 	const { from, to, $from, $to } = selection;
 	if (selection.empty || ($from.sameParent($to) && $from.parent.inlineContent) || 'node' in selection) return false;
@@ -134,7 +139,10 @@ export function editSelectionWithClosedToggles(editor: Editor, tr: Transaction, 
 	if (action === 'enter') {
 		const lastId = retainedIds.at(-1);
 		if (right) {
-			if (splitSource) splitClosedToggleSelection(tr, splitSource, right, view.dom.ownerDocument);
+			if (splitSource) {
+				splitClosedToggleSelection(tr, splitSource, right, view.dom.ownerDocument);
+				onClosedToggleSplit?.(right.id);
+			}
 			editor.setTextCursorPosition(right.id, 'start');
 		} else if (lastId) {
 			const [inserted] = editor.insertBlocks([{ type: 'paragraph' }], lastId, 'after');
