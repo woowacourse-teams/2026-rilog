@@ -203,6 +203,25 @@ describe('PostFeedGrid', () => {
 		expect(readFullFeedPostsMock).not.toHaveBeenCalled();
 	});
 
+	it('필터가 바뀌면 새 결과의 첫 카드만 높은 이미지 우선순위를 갖는다', async () => {
+		readFullFeedPostsMock.mockResolvedValue(toApiResponse(createPage(createPosts(3, 2))));
+		const view = renderGrid({ initialPage: createPage(createPosts(1, 2)) });
+		expect(screen.getByRole('img', { name: '게시글 1 썸네일' })).toHaveAttribute('fetchpriority', 'high');
+		expect(screen.getByRole('img', { name: '게시글 2 썸네일' })).toHaveAttribute('loading', 'lazy');
+
+		route.searchParams = new URLSearchParams('category=tech');
+		view.rerender(
+			<QueryClientProvider client={view.queryClient}>
+				<PostFeedGrid initialFilters={{}} />
+			</QueryClientProvider>,
+		);
+
+		expect(await screen.findByRole('img', { name: '게시글 3 썸네일' })).toHaveAttribute('loading', 'eager');
+		expect(screen.getByRole('img', { name: '게시글 3 썸네일' })).toHaveAttribute('fetchpriority', 'high');
+		expect(screen.getByRole('img', { name: '게시글 4 썸네일' })).toHaveAttribute('loading', 'lazy');
+		expect(screen.getByRole('img', { name: '게시글 4 썸네일' })).toHaveAttribute('fetchpriority', 'auto');
+	});
+
 	it('초기 서버 요청 실패 후 첫 페이지를 다시 요청한다', async () => {
 		const user = userEvent.setup();
 		readFullFeedPostsMock.mockResolvedValue(toApiResponse(createPage([createPost(1)])));
@@ -301,6 +320,9 @@ describe('PostFeedGrid', () => {
 
 		expect(await screen.findByRole('link', { name: '게시글 2' })).toBeInTheDocument();
 		expect(screen.getAllByRole('link', { name: '게시글 1' })).toHaveLength(1);
+		expect(screen.getByRole('img', { name: '게시글 1 썸네일' })).toHaveAttribute('fetchpriority', 'high');
+		expect(screen.getByRole('img', { name: '게시글 2 썸네일' })).toHaveAttribute('loading', 'lazy');
+		expect(screen.getByRole('img', { name: '게시글 2 썸네일' })).toHaveAttribute('fetchpriority', 'auto');
 		expect(readFullFeedPostsMock).toHaveBeenCalledTimes(1);
 		expect(readFullFeedPostsMock).toHaveBeenCalledWith({ page: 1, size: 12, order: 'trending' });
 	});

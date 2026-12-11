@@ -13,6 +13,7 @@ interface PostFeedImageProps {
 	width?: number;
 	height?: number;
 	sizes?: string;
+	priority?: boolean;
 	className?: string;
 	fallbackClassName?: string;
 	isScaledOnInteraction?: boolean;
@@ -27,6 +28,7 @@ export default function PostFeedImage({
 	width,
 	height,
 	sizes = '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw',
+	priority = false,
 	className = '',
 	fallbackClassName = '',
 	isScaledOnInteraction = false,
@@ -43,7 +45,7 @@ export default function PostFeedImage({
 			width={width}
 			height={height}
 			sizes={sizes}
-			loading="lazy"
+			priority={priority}
 			className={`${className} ${hasFallback ? fallbackClassName : ''} ${
 				isScaledOnInteraction
 					? 'transition-transform duration-200 ease-out group-focus-within/card:scale-[1.05] group-hover/card:scale-[1.05] group-active/card:scale-[1.05] motion-reduce:transform-none motion-reduce:transition-none'
