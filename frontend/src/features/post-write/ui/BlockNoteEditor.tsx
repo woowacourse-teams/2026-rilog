@@ -266,14 +266,15 @@ export default function BlockNoteEditor({
 	useEffect(
 		() =>
 			editor.onChange((currentEditor, context) => {
-				const newSlashToggleIds = currentEditor.getExtension(preserveEditorEnter)?.newSlashToggleIds;
+				const enterExtension = currentEditor.getExtension(preserveEditorEnter);
 				for (const change of context.getChanges()) {
 					const { block } = change;
 					const isToggle = isToggleContent(block.type, block.type === 'heading' && block.props.isToggleable);
-					if (change.type === 'delete' || !isToggle) newSlashToggleIds?.delete(block.id);
+					if (change.type === 'delete' || !isToggle) enterExtension?.newSlashToggleIds.delete(block.id);
 					if (
 						change.source.type === 'local' &&
 						isToggle &&
+						!enterExtension?.closedToggleSplitIds.has(block.id) &&
 						((change.type === 'insert' && toggleSlashItemInProgress.current) ||
 							(change.type === 'update' &&
 								!isToggleContent(
@@ -282,7 +283,7 @@ export default function BlockNoteEditor({
 								)))
 					) {
 						if (toggleSlashItemInProgress.current && block.children.length === 0) {
-							newSlashToggleIds?.add(block.id);
+							enterExtension?.newSlashToggleIds.add(block.id);
 						}
 						// Let the toolbar finish handling its selection before clicking the rendered toggle.
 						queueMicrotask(() => openRenderedToggle(currentEditor, block.id));

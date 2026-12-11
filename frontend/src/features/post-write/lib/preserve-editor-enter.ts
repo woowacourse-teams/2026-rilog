@@ -7,9 +7,16 @@ const LIST_TYPES = new Set(['bulletListItem', 'numberedListItem', 'checkListItem
 
 export const preserveEditorEnter = createExtension(({ editor }) => {
 	const newSlashToggleIds = new Set<string>();
+	const closedToggleSplitIds = new Set<string>();
+	const keepSplitToggleClosed = (id: string) => {
+		closedToggleSplitIds.add(id);
+		// Keep the marker through the synchronous change notification for this Enter.
+		queueMicrotask(() => closedToggleSplitIds.delete(id));
+	};
 	return {
 		key: 'rilog-preserve-editor-enter',
 		newSlashToggleIds,
+		closedToggleSplitIds,
 		runsBefore: [
 			'code-block-keyboard-shortcuts',
 			'toggle-list-item-shortcuts',
@@ -25,7 +32,7 @@ export const preserveEditorEnter = createExtension(({ editor }) => {
 				if (view.composing || editor.getExtension(SuggestionMenu)?.shown()) return false;
 
 				return editor.transact((tr) => {
-					if (editSelectionWithClosedToggles(editor, tr, 'enter')) return true;
+					if (editSelectionWithClosedToggles(editor, tr, 'enter', keepSplitToggleClosed)) return true;
 					const { selection } = tr;
 					const { $from, $to } = selection;
 					if (!$from.sameParent($to) || !$from.parent.inlineContent) return false;
