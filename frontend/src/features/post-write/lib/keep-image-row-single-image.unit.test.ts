@@ -53,18 +53,21 @@ describe('keepImageRowSingleImage', () => {
 		cleanup();
 	});
 
-	it('내용이 있는 문단 맨 앞에서 Backspace를 누르면 포커스와 이미지행을 유지한다', () => {
-		const { editor, cleanup, pressBackspace } = setup({ id: 'text', type: 'paragraph', content: '본문' });
-		editor.setTextCursorPosition('text', 'start');
+	it.each(['paragraph', 'heading', 'bulletListItem'] as const)(
+		'내용이 있는 %s 맨 앞에서 Backspace를 누르면 마지막 열 이미지만 선택한다',
+		(type) => {
+			const { editor, cleanup, pressBackspace } = setup({ id: 'text', type, content: '본문' });
+			editor.setTextCursorPosition('text', 'start');
 
-		expect(pressBackspace().defaultPrevented).toBe(true);
-		expect(pressBackspace().defaultPrevented).toBe(true);
-		expect(rowColumnChildIds(editor)).toEqual([['left'], ['right']]);
-		expect(editor.document.map((block) => block.id)).toEqual(['row', 'text']);
-		expect(editor.document[1]?.content).toEqual([{ type: 'text', text: '본문', styles: {} }]);
-		expect(editor.getTextCursorPosition().block.id).toBe('text');
-		cleanup();
-	});
+			expect(pressBackspace().defaultPrevented).toBe(true);
+			expect(rowColumnChildIds(editor)).toEqual([['left'], ['right']]);
+			expect(editor.document.map((block) => block.id)).toEqual(['row', 'text']);
+			expect(editor.document[1]).toMatchObject({ type, content: [{ type: 'text', text: '본문', styles: {} }] });
+			expect(editor.getTextCursorPosition().block.id).toBe('right');
+			expect(editor.prosemirrorState.selection.toJSON()).toMatchObject({ type: 'node' });
+			cleanup();
+		},
+	);
 
 	it.each(['heading', 'bulletListItem'] as const)(
 		'빈 %s 맨 앞의 Backspace는 서식 해제를 위해 기본 동작에 맡긴다',

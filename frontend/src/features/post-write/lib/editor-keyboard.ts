@@ -1,3 +1,5 @@
+import { getNodeId } from '@blocknote/core';
+
 import type { PostWriteBlockNoteEditor } from './post-write-schema';
 import type { BlockInfo } from '@blocknote/core';
 
@@ -27,6 +29,21 @@ export function isToggleOpen(contentDOM: Node | null, ownerDocument: Document, i
 	} catch {
 		return false;
 	}
+}
+
+export function hasVisibleChildren(
+	block: Extract<BlockInfo, { isBlockContainer: true }>,
+	view: PostWriteBlockNoteEditor['prosemirrorView'],
+) {
+	return (
+		block.childContainer !== undefined &&
+		(!isToggle(block) ||
+			isToggleOpen(
+				view.nodeDOM(block.blockContent.beforePos),
+				view.dom.ownerDocument,
+				getNodeId(block.bnBlock.node, view.state.doc),
+			))
+	);
 }
 
 // ProseMirror history metadata used by BlockNote 0.53. Time zero also separates subsequent typing.
