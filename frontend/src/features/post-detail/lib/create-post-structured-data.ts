@@ -19,7 +19,7 @@ export const createPostStructuredData = (post: PostDetail) => {
 		mainEntityOfPage: url,
 		headline: post.title,
 		...(image ? { image } : {}),
-		...(post.author.nickname && post.author.nickname !== '알 수 없음'
+		...(post.author.hasName
 			? {
 					author: {
 						'@type': 'Person',

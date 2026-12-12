@@ -1,4 +1,5 @@
 import { blocksToMarkdown } from '@/domains/post/lib/blocks-to-markdown';
+import { resolvePostAuthorName } from '@/domains/post/lib/resolve-post-author-name';
 import { isBlockNoteDocument } from '@/domains/post/lib/validate-blocknote-document';
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
 import { isRecord } from '@/shared/api/response-validation';
@@ -61,11 +62,12 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 		}
 
 		const canonical = toAbsoluteSiteUrl(buildPostDetailPath(data.owner.slug, String(numericId)));
+		const { nickname } = resolvePostAuthorName({ nickname: data.author.nickname, name: data.author.name });
 
 		const frontmatter = [
 			'---',
 			`title: ${JSON.stringify(data.title)}`,
-			`author: ${JSON.stringify(data.author.nickname || data.author.name || '알 수 없음')}`,
+			`author: ${JSON.stringify(nickname)}`,
 			`canonical: ${JSON.stringify(canonical)}`,
 			`publishedAt: ${JSON.stringify(data.publishedAt)}`,
 			`category: ${JSON.stringify(data.category ?? '')}`,

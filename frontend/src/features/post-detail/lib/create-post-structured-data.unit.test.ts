@@ -30,12 +30,25 @@ describe('게시글 출처 정보', () => {
 		expect(data).not.toHaveProperty('publisher');
 	});
 	it('알 수 없는 작성자와 없는 이미지는 schema에서 생략한다', () => {
-		const post = mapPostDetailResponse(createPostDetailResponseFixture(), 42);
-		post.author.nickname = '알 수 없음';
-		post.thumbnailUrl = null;
+		const response = createPostDetailResponseFixture({
+			author: { userId: 1, slug: 'author', profileImageUrl: null },
+		});
+		const post = mapPostDetailResponse(response, 42);
 		const data = createPostStructuredData(post);
+		expect(post.author.nickname).toBe('알 수 없음');
 		expect(data).not.toHaveProperty('author');
 		expect(data).not.toHaveProperty('image');
+	});
+	it('실제 닉네임이 화면의 대체 문구와 같아도 schema에 작성자를 포함한다', () => {
+		const response = createPostDetailResponseFixture({
+			author: { userId: 1, slug: 'author', nickname: '알 수 없음', profileImageUrl: null },
+		});
+		const post = mapPostDetailResponse(response, 42);
+		expect(createPostStructuredData(post)?.author).toEqual({
+			'@type': 'Person',
+			name: '알 수 없음',
+			url: 'https://www.rilog.kr/@author',
+		});
 	});
 	it('이미지 크기 해시는 이미지 URL에서 제거한다', () => {
 		const post = mapPostDetailResponse(createPostDetailResponseFixture(), 42);

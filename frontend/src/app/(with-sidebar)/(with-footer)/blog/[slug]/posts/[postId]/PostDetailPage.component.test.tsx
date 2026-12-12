@@ -51,6 +51,7 @@ const POST_DETAIL: PostDetail = {
 	author: {
 		id: 1,
 		nickname: '파라디',
+		hasName: true,
 		slug: 'jetproc',
 		profileImageUrl: null,
 		description: '기록하며 성장하는 개발자입니다.',
