@@ -3,6 +3,7 @@ import { forbidden, notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
+import { createPostStructuredData } from '@/features/post-detail/lib/create-post-structured-data';
 import { getPublicPostDetail, isPrivatePostReadError } from '@/features/post-detail/lib/get-public-post-detail';
 import { POST_DETAIL_SELECTION_QUERY_PARAM, buildPostDetailPath } from '@/shared/routes/app-routes';
 import { appendSearchParams } from '@/shared/routes/append-search-params';
@@ -71,11 +72,20 @@ export default async function PostDetailPage({ params, searchParams }: PostDetai
 	const canonical = getPostCanonicalPath(post);
 	if (normalizedSlug !== post.blog.slug) permanentRedirect(appendSearchParams(canonical, resolvedSearchParams));
 
+	const structuredData = createPostStructuredData(post);
 	return (
-		<PostDetail
-			post={post}
-			initialSelectionId={parseSelectionId(resolvedSearchParams[POST_DETAIL_SELECTION_QUERY_PARAM])}
-			showDeletedCommentToast={resolvedSearchParams.notificationCommentDeleted === 'true'}
-		/>
+		<>
+			{structuredData !== null && (
+				<script
+					type="application/ld+json"
+					dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
+				/>
+			)}
+			<PostDetail
+				post={post}
+				initialSelectionId={parseSelectionId(resolvedSearchParams[POST_DETAIL_SELECTION_QUERY_PARAM])}
+				showDeletedCommentToast={resolvedSearchParams.notificationCommentDeleted === 'true'}
+			/>
+		</>
 	);
 }

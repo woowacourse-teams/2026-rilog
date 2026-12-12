@@ -50,6 +50,7 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 			(data.author.nickname !== undefined &&
 				data.author.nickname !== null &&
 				typeof data.author.nickname !== 'string') ||
+			(data.author.name !== undefined && data.author.name !== null && typeof data.author.name !== 'string') ||
 			(data.category !== undefined && data.category !== null && typeof data.category !== 'string')
 		) {
 			return new Response('Markdown unavailable', { status: 503 });
@@ -64,7 +65,7 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 		const frontmatter = [
 			'---',
 			`title: ${JSON.stringify(data.title)}`,
-			`author: ${JSON.stringify(data.author.nickname ?? '')}`,
+			`author: ${JSON.stringify(data.author.nickname || data.author.name || '알 수 없음')}`,
 			`canonical: ${JSON.stringify(canonical)}`,
 			`publishedAt: ${JSON.stringify(data.publishedAt)}`,
 			`category: ${JSON.stringify(data.category ?? '')}`,
