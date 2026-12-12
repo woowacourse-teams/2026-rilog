@@ -11,6 +11,7 @@ export const FULL_FEED_POSTS_PAGE_SIZE = 12;
 
 export interface FullFeedPostsQueryOptions extends FullFeedPostsFilters {
 	size?: number;
+	initialPage?: number;
 }
 
 export const fullFeedPostsQueryOptions = ({
@@ -18,11 +19,12 @@ export const fullFeedPostsQueryOptions = ({
 	category,
 	blogType,
 	order = 'trending',
+	initialPage = 0,
 }: FullFeedPostsQueryOptions = {}) =>
 	infiniteQueryOptions<ApiResponse<FullFeedPostResponse>>({
-		queryKey: feedsQueryKeys.fullFeedPosts({ size, category, blogType, order }),
+		queryKey: feedsQueryKeys.fullFeedPosts({ size, category, blogType, order, initialPage }),
 		queryFn: ({ pageParam }) => readFullFeedPosts({ page: Number(pageParam), size, category, blogType, order }),
-		initialPageParam: 0,
+		initialPageParam: initialPage,
 		getNextPageParam: (lastPage) => {
 			const page = lastPage?.data?.page;
 			return lastPage?.data?.hasNext === true && page !== undefined ? page + 1 : undefined;

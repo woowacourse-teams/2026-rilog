@@ -4,13 +4,12 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import type { InfiniteData } from '@tanstack/react-query';
 
-import type { FullFeedPostResponse, FullFeedPostsFilters } from '@/shared/api/feeds/types';
+import type { FullFeedPostResponse } from '@/shared/api/feeds/types';
 import type { ApiResponse } from '@/shared/api/shared.types';
 
-import { fullFeedPostsQueryOptions } from './query-options';
+import { fullFeedPostsQueryOptions, type FullFeedPostsQueryOptions } from './query-options';
 
-interface UseFullFeedPostsQueryOptions<TData> extends FullFeedPostsFilters {
-	size?: number;
+interface UseFullFeedPostsQueryOptions<TData> extends FullFeedPostsQueryOptions {
 	isEnabled?: boolean;
 	select?: (data: InfiniteData<ApiResponse<FullFeedPostResponse>, unknown>) => TData;
 }
@@ -20,11 +19,12 @@ export const useFullFeedPostsQuery = <TData = InfiniteData<ApiResponse<FullFeedP
 	category,
 	blogType,
 	order,
+	initialPage,
 	isEnabled = true,
 	select,
 }: UseFullFeedPostsQueryOptions<TData> = {}) =>
 	useInfiniteQuery({
-		...fullFeedPostsQueryOptions({ size, category, blogType, order }),
+		...fullFeedPostsQueryOptions({ size, category, blogType, order, initialPage }),
 		enabled: isEnabled,
 		select,
 	});

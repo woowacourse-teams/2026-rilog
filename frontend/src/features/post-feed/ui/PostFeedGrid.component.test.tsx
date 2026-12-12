@@ -88,16 +88,17 @@ const createDeferred = <T,>() => {
 	return { promise, resolve };
 };
 
-interface RenderGridProps extends Omit<React.ComponentProps<typeof PostFeedGrid>, 'initialFilters'> {
+interface RenderGridProps extends Omit<React.ComponentProps<typeof PostFeedGrid>, 'initialFilters' | 'initialPage'> {
 	initialFilters?: FullFeedPostsFilters;
 	initialPage?: PostFeedPage;
+	startPage?: number;
 }
 
-const renderGrid = ({ initialPage, initialFilters = {}, ...props }: RenderGridProps = {}) => {
+const renderGrid = ({ initialPage, initialFilters = {}, startPage = 0, ...props }: RenderGridProps = {}) => {
 	const queryClient = createTestQueryClient();
 
 	if (initialPage !== undefined) {
-		queryClient.setQueryData(feedsQueryKeys.fullFeedPosts({ size: 12, ...initialFilters }), {
+		queryClient.setQueryData(feedsQueryKeys.fullFeedPosts({ size: 12, ...initialFilters, initialPage: startPage }), {
 			pages: [toApiResponse(initialPage)],
 			pageParams: [initialPage.page],
 		});
@@ -107,7 +108,7 @@ const renderGrid = ({ initialPage, initialFilters = {}, ...props }: RenderGridPr
 		queryClient,
 		...render(
 			<QueryClientProvider client={queryClient}>
-				<PostFeedGrid initialFilters={initialFilters} {...props} />
+				<PostFeedGrid initialFilters={initialFilters} initialPage={startPage} {...props} />
 			</QueryClientProvider>,
 		),
 	};
@@ -201,6 +202,47 @@ describe('PostFeedGrid', () => {
 
 		expect(screen.getByText('아직 발행된 게시글이 없어요.')).toBeInTheDocument();
 		expect(readFullFeedPostsMock).not.toHaveBeenCalled();
+	});
+
+	it('첫 페이지의 HTML 탐색 링크는 추가 로딩 후에도 같은 다음 페이지를 가리킨다', async () => {
+		readFullFeedPostsMock.mockResolvedValue(toApiResponse(createPage(createPosts(13, 12), 1, false)));
+		renderGrid({ initialPage: createPage(createPosts(1, 12), 0, true) });
+
+		expect(screen.getByRole('link', { name: '다음 페이지' })).toHaveAttribute('href', '/feeds?page=2');
+		expect(screen.queryByRole('link', { name: '이전 페이지' })).not.toBeInTheDocument();
+		act(() => {
+			observerCallback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+		});
+		expect(await screen.findByRole('link', { name: '게시글 24' })).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: '다음 페이지' })).toHaveAttribute('href', '/feeds?page=2');
+	});
+
+	it('후속 페이지의 SSR 캐시를 사용하고 마지막 페이지에서 이전 링크만 제공한다', () => {
+		route.searchParams = new URLSearchParams('order=latest&page=2');
+		renderGrid({
+			initialFilters: { order: 'latest' },
+			startPage: 1,
+			initialPage: createPage(createPosts(13, 12), 1, false),
+		});
+
+		expect(screen.getByRole('link', { name: '게시글 13' })).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: '이전 페이지' })).toHaveAttribute('href', '/feeds?order=latest');
+		expect(screen.queryByRole('link', { name: '다음 페이지' })).not.toBeInTheDocument();
+		expect(readFullFeedPostsMock).not.toHaveBeenCalled();
+	});
+
+	it('후속 페이지 요청에 실패하면 이전 페이지 링크와 재시도를 제공한다', async () => {
+		route.searchParams = new URLSearchParams('page=2');
+		readFullFeedPostsMock.mockResolvedValue(toApiResponse(createPage([createPost(13)], 1, false)));
+		renderGrid({ startPage: 1, initialRequestFailed: true });
+
+		expect(screen.getByRole('alert')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: '이전 페이지' })).toHaveAttribute('href', '/feeds');
+		expect(screen.queryByRole('link', { name: '다음 페이지' })).not.toBeInTheDocument();
+		expect(readFullFeedPostsMock).not.toHaveBeenCalled();
+		await userEvent.setup().click(screen.getByRole('button', { name: '다시 시도' }));
+		expect(await screen.findByRole('link', { name: '게시글 13' })).toBeInTheDocument();
+		expect(readFullFeedPostsMock).toHaveBeenCalledWith({ page: 1, size: 12, order: 'trending' });
 	});
 
 	it('초기 서버 요청 실패 후 첫 페이지를 다시 요청한다', async () => {
