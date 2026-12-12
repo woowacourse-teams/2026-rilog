@@ -10,7 +10,9 @@ import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.chapter.entity.Chapter;
 import kr.rilog.domain.chapter.exception.ChapterException;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
+import kr.rilog.domain.post.analysis.PostAnalysisJobs;
 import kr.rilog.domain.post.entity.Post;
+import kr.rilog.domain.post.entity.enums.PostStatus;
 import kr.rilog.domain.post.event.PostCountChangedEvent;
 import kr.rilog.domain.post.exception.PostException;
 import kr.rilog.domain.post.repository.PostRepository;
@@ -48,6 +50,8 @@ public class DraftCommandService {
     private final TagAssetsPublisher tagAssetsPublisher;
     private final PostViewCountRepository viewCountRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PostAnalysisProperties analysis;
+    private final PostAnalysisJobs analysisJobs;
 
     // THINK 멱등성.
     public DraftIdResult saveDraft(DraftSaveCommand command, Long writerId) {
@@ -71,6 +75,10 @@ public class DraftCommandService {
         Publisher publisher = Publisher.of(rilogMemberShip, targetMemberShip);
         Chapter chapter = getChapterIfPresent(command.chapterId(), targetMemberShip.getBlog());
         publisher.publishDraft(draft, command.toDetail(), chapter);
+        if (analysis.enabled()) {
+            draft.startAutomaticClassification();
+            analysisJobs.onPublished(draft);
+        }
         viewCountRepository.initialize(draft.getId());
         TagAssets current = draft.getTagAssets();
         tagAssetsPublisher.synchronize(requesterId, previous, current);
@@ -116,7 +124,7 @@ public class DraftCommandService {
     }
 
     private Post getDraft(Long draftId) {
-        return postRepository.findDraftById(draftId)
+        return postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(draftId, PostStatus.DRAFT)
                 .orElseThrow(() -> new PostException(DRAFT_NOT_FOUND));
     }
 

@@ -22,6 +22,8 @@ server:
   forward-headers-strategy: framework
 
 post:
+  analysis:
+    enabled: ${POST_ANALYSIS_ENABLED:false}
   trending:
     enabled: ${POST_TRENDING_ENABLED:true}
     cron: ${POST_TRENDING_CRON:0 0 5,11,17,23 * * *}

@@ -2,6 +2,8 @@ package kr.rilog.domain.post.entity;
 
 import kr.rilog.domain.blog.entity.Blog;
 import kr.rilog.domain.blog.exception.BlogException;
+import kr.rilog.domain.post.entity.enums.Category;
+import kr.rilog.domain.post.entity.enums.CategorySource;
 import kr.rilog.domain.post.entity.vo.PostContent;
 import kr.rilog.domain.post.entity.vo.PostDetail;
 import kr.rilog.domain.post.entity.vo.TextBlock;
@@ -45,6 +47,69 @@ class PostTest {
 
     private static final Long OTHER_USER_ID = 2L;
     private static final LocalDateTime BASE_DRAFT_SAVED_AT = LocalDateTime.of(2026, 8, 25, 12, 0);
+
+    @Test
+    @DisplayName("발행 시 자동 분류를 시작하면 요청한 카테고리를 미분류로 초기화한다.")
+    void initializesAutomaticPostWithUncategorized() {
+        // given
+        Post post = publicPublishedRilogPost();
+
+        // when
+        post.startAutomaticClassification();
+
+        // then
+        assertThat(post.getCategory()).isEqualTo(Category.UNCATEGORIZED);
+        assertThat(post.getCategorySource()).isEqualTo(CategorySource.AUTO);
+    }
+
+    @Test
+    @DisplayName("이전 편집기가 미분류 값을 되돌려 보내도 자동 분류 출처를 보존한다.")
+    void keepsAutomaticSourceOnEchoedUncategorized() {
+        // given
+        Post post = publicPublishedRilogPost();
+        post.startAutomaticClassification();
+        PostDetail edit = new PostDetail("본문 수정", post.getContent().getContent(), Category.UNCATEGORIZED,
+                PRIVATE, null);
+
+        // when
+        post.update(edit, post.getRilog(), null);
+
+        // then
+        assertThat(post.getCategory()).isEqualTo(Category.UNCATEGORIZED);
+        assertThat(post.getCategorySource()).isEqualTo(CategorySource.AUTO);
+    }
+
+    @Test
+    @DisplayName("작성자가 명시적으로 카테고리를 변경하면 수동 분류로 전환한다.")
+    void recordsExplicitCategoryChoice() {
+        // given
+        Post post = publicPublishedRilogPost();
+        post.startAutomaticClassification();
+        PostDetail edit = new PostDetail("분류 수정", post.getContent().getContent(), DAILY, PRIVATE, null);
+
+        // when
+        post.update(edit, post.getRilog(), null, true);
+
+        // then
+        assertThat(post.getCategory()).isEqualTo(DAILY);
+        assertThat(post.getCategorySource()).isEqualTo(CategorySource.MANUAL);
+    }
+
+    @Test
+    @DisplayName("카테고리를 바꾸지 않은 편집 요청은 오래된 요청값으로 현재 카테고리를 덮어쓰지 않는다.")
+    void ignoresStaleCategoryWhenExplicitlyUnchanged() {
+        // given
+        Post post = publicPublishedRilogPost();
+        post.startAutomaticClassification();
+        PostDetail edit = new PostDetail("본문 수정", post.getContent().getContent(), DAILY, PRIVATE, null);
+
+        // when
+        post.update(edit, post.getRilog(), null, false);
+
+        // then
+        assertThat(post.getCategory()).isEqualTo(Category.UNCATEGORIZED);
+        assertThat(post.getCategorySource()).isEqualTo(CategorySource.AUTO);
+    }
 
     @Test
     @DisplayName("개인 블로그 게시글을 최초 발행하면 입력한 상세 정보와 발행 상태를 가진다.")

@@ -1,0 +1,8 @@
+package kr.rilog.domain.post.analysis;
+
+import org.springframework.data.repository.Repository;
+
+interface PostAnalysisRepository extends Repository<PostAnalysis, Long> {
+
+    boolean existsByPostIdAndContentHashAndAnalysisVersion(Long postId, String contentHash, int analysisVersion);
+}

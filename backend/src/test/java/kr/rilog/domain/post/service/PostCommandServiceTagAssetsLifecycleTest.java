@@ -9,6 +9,7 @@ import kr.rilog.domain.blog.repository.BlogMemberRepository;
 import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
 import kr.rilog.domain.comment.repository.CommentAnchorSelectionRepository;
+import kr.rilog.domain.post.analysis.PostAnalysisJobs;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.PostStatus;
 import kr.rilog.domain.post.exception.PostException;
@@ -40,7 +41,9 @@ import static kr.rilog.support.fixure.BlogFixture.createUser;
 import static kr.rilog.support.fixure.PostFixture.publicPostPublishCommand;
 import static kr.rilog.support.fixure.PostFixture.publicPublishedRilogPost;
 import static kr.rilog.support.fixure.PostFixture.updateCommandTo;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -82,6 +85,9 @@ class PostCommandServiceTagAssetsLifecycleTest {
 
     private PostCommandService postCommandService;
 
+    @Mock
+    private PostAnalysisJobs analysisJobs;
+
     @BeforeEach
     void setUp() {
         postCommandService = new PostCommandService(
@@ -93,7 +99,9 @@ class PostCommandServiceTagAssetsLifecycleTest {
                 tagAssetsPublisher,
                 commentAnchorSelectionRepository,
                 viewCountRepository,
-                eventPublisher
+                eventPublisher,
+                new PostAnalysisProperties(false),
+                analysisJobs
         );
     }
 
@@ -141,7 +149,7 @@ class PostCommandServiceTagAssetsLifecycleTest {
         PostUpdateCommand command = updateCommandTo(rilog.getSlug());
         BlogMember membership = BlogMember.createOwner(rilog, writer, NOW);
         TagAssets previous = post.getTagAssets();
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED))
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED))
                 .thenReturn(Optional.of(post));
         when(blogMemberRepository.findWithBlogBySlugAndUserId(Slug.from(rilog.getSlug()), WRITER_ID))
                 .thenReturn(Optional.of(membership));
@@ -163,11 +171,14 @@ class PostCommandServiceTagAssetsLifecycleTest {
         Blog rilog = createRilog(writer);
         Post post = publicPublishedRilogPost(rilog, writer);
         PostUpdateCommand command = updateCommandTo(rilog.getSlug());
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED))
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED))
                 .thenReturn(Optional.of(post));
 
-        // when & then
-        assertThatThrownBy(() -> postCommandService.update(command, POST_ID, 99L))
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.update(command, POST_ID, 99L));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(NOT_POST_AUTHOR.getMessage());
         verify(tagAssetsPublisher, never()).synchronize(any(), any(), any());
@@ -182,7 +193,7 @@ class PostCommandServiceTagAssetsLifecycleTest {
         Post post = publicPublishedRilogPost(rilog, writer);
         BlogMember membership = BlogMember.createOwner(rilog, writer, NOW);
         TagAssets assets = post.getTagAssets();
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED))
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED))
                 .thenReturn(Optional.of(post));
         when(blogMemberRepository.findByBlogIdAndUserIdAndStatusAndDeletedAtIsNull(
                 post.getOwnBlogId(),
@@ -203,11 +214,14 @@ class PostCommandServiceTagAssetsLifecycleTest {
         // given
         User writer = createUser(WRITER_ID);
         Post post = publicPublishedRilogPost(createRilog(writer), writer);
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED))
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED))
                 .thenReturn(Optional.of(post));
 
-        // when & then
-        assertThatThrownBy(() -> postCommandService.deletePublishedPost(POST_ID, 99L))
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.deletePublishedPost(POST_ID, 99L));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(POST_DELETE_FORBIDDEN.getMessage());
         verify(tagAssetsPublisher, never()).detach(any(), any());

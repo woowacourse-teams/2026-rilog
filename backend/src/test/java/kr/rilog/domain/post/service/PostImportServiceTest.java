@@ -9,6 +9,7 @@ import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.blog.entity.vo.Slug;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
 import kr.rilog.domain.comment.repository.CommentAnchorSelectionRepository;
+import kr.rilog.domain.post.analysis.PostAnalysisJobs;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.Category;
 import kr.rilog.domain.post.entity.enums.PostStatus;
@@ -74,12 +75,17 @@ class PostImportServiceTest {
 
     private PostCommandService postCommandService;
 
+    @Mock
+    private PostAnalysisJobs analysisJobs;
+
     @BeforeEach
     void setUp() {
         postCommandService = new PostCommandService(
                 postRepository, blogRepository, blogMemberRepository, userRepository,
                 chapterRepository, tagAssetsPublisher, selectionRepository, viewCountRepository,
-                eventPublisher
+                eventPublisher,
+                new PostAnalysisProperties(false),
+                analysisJobs
         );
     }
 
