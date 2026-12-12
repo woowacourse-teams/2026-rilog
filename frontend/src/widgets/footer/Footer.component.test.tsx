@@ -26,6 +26,10 @@ describe('Footer', () => {
 		expect(homeLink).toHaveAttribute('href', '/feeds');
 		expect(within(footer).getByRole('navigation', { name: '정책' })).toBeInTheDocument();
 		expect(within(footer).getByRole('link', { name: 'Rilog. 이야기' })).toHaveAttribute('href', '/about');
+		expect(within(footer).getByRole('link', { name: '문장 댓글 사용 가이드' })).toHaveAttribute(
+			'href',
+			'/guides/inline-comments',
+		);
 
 		const privacyPolicyLink = within(footer).getByRole('link', { name: '개인정보처리방침' });
 		expect(privacyPolicyLink).toHaveAttribute(

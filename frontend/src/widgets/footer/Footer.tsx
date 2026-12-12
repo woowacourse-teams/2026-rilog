@@ -1,6 +1,7 @@
 import Image from 'next/image';
 
 import AboutPageEntryLink from '@/features/analytics/ui/AboutPageEntryLink';
+import { APP_ROUTES } from '@/shared/routes/app-routes';
 import { SITE_NAME } from '@/shared/seo/create-social-metadata';
 
 import FooterHomeLink from './FooterHomeLink';
@@ -58,6 +59,13 @@ export default function Footer() {
 						</a>
 					</div>
 				</section>
+
+				<a
+					href={APP_ROUTES.inlineCommentGuide}
+					className={`${LINK_CLASS_NAME} mt-1 inline-flex min-h-11 items-center text-caption-2 font-semibold underline-offset-4 hover:underline sm:min-h-8`}
+				>
+					문장 댓글 사용 가이드
+				</a>
 
 				<nav aria-label="정책" className="mt-1 flex items-center gap-1 text-caption-2 font-semibold">
 					<AboutPageEntryLink
