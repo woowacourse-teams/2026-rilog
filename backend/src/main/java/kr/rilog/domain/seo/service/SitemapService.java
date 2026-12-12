@@ -24,7 +24,7 @@ public class SitemapService {
 
     private static final String XML_DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
     private static final String SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9";
-    private static final List<String> STATIC_PATHS = List.of("/feeds", "/about");
+    private static final List<String> STATIC_PATHS = List.of("/feeds", "/about", "/the-rilog");
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final BlogSeoRepository blogSeoRepository;
