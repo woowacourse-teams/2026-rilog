@@ -50,7 +50,6 @@ public class DraftCommandService {
     private final TagAssetsPublisher tagAssetsPublisher;
     private final PostViewCountRepository viewCountRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final PostAnalysisProperties analysis;
     private final PostAnalysisJobs analysisJobs;
 
     // THINK 멱등성.
@@ -75,10 +74,8 @@ public class DraftCommandService {
         Publisher publisher = Publisher.of(rilogMemberShip, targetMemberShip);
         Chapter chapter = getChapterIfPresent(command.chapterId(), targetMemberShip.getBlog());
         publisher.publishDraft(draft, command.toDetail(), chapter);
-        if (analysis.enabled()) {
-            draft.startAutomaticClassification();
-            analysisJobs.onPublished(draft);
-        }
+        draft.startAutomaticClassification();
+        analysisJobs.onPublished(draft);
         viewCountRepository.initialize(draft.getId());
         TagAssets current = draft.getTagAssets();
         tagAssetsPublisher.synchronize(requesterId, previous, current);

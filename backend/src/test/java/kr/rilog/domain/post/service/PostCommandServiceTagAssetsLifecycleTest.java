@@ -100,7 +100,6 @@ class PostCommandServiceTagAssetsLifecycleTest {
                 commentAnchorSelectionRepository,
                 viewCountRepository,
                 eventPublisher,
-                new PostAnalysisProperties(false),
                 analysisJobs
         );
     }

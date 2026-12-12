@@ -61,7 +61,6 @@ public class PostCommandService {
     private final CommentAnchorSelectionRepository selectionRepository;
     private final PostViewCountRepository viewCountRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final PostAnalysisProperties analysis;
     private final PostAnalysisJobs analysisJobs;
 
     public PostPublishResult publish(PostSaveCommand command, Long requesterId) {
@@ -73,13 +72,9 @@ public class PostCommandService {
                 ? publishToColog(command, publishingBlog, writer, chapter)
                 : publishToRilog(command, publishingBlog, writer, chapter);
 
-        if (analysis.enabled()) {
-            post.startAutomaticClassification();
-        }
+        post.startAutomaticClassification();
         Post published = postRepository.save(post);
-        if (analysis.enabled()) {
-            analysisJobs.onPublished(published);
-        }
+        analysisJobs.onPublished(published);
         viewCountRepository.initialize(published.getId());
         tagAssetsPublisher.attach(published.getTagAssets());
         publishPostCountChangedEventIf(published.isIncludedInTotalCount());
@@ -97,9 +92,7 @@ public class PostCommandService {
         Post post = createImportedPost(publishingBlog, writer, command, publishedAt);
 
         Post published = postRepository.save(post);
-        if (analysis.enabled()) {
-            analysisJobs.onPublished(published);
-        }
+        analysisJobs.onPublished(published);
         viewCountRepository.initialize(published.getId());
         tagAssetsPublisher.attach(published.getTagAssets());
 
@@ -133,7 +126,7 @@ public class PostCommandService {
         boolean wasCounted = post.isIncludedInTotalCount();
 
         post.update(command.toDetail(), targetBlog, chapter, command.categoryChanged());
-        analysisJobs.onUpdated(post, wasCounted, analysis.enabled(), previousContent);
+        analysisJobs.onUpdated(post, wasCounted, previousContent);
 
         TagAssets updatedTagAssets = post.getTagAssets();
         tagAssetsPublisher.synchronize(requesterId, previousTagAssets, updatedTagAssets);

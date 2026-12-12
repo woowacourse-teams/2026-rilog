@@ -31,7 +31,7 @@ public class PostAnalysisJobs {
         }
     }
 
-    public void onUpdated(Post post, boolean previouslyEligible, boolean allowNewJob, PostContent previousContent) {
+    public void onUpdated(Post post, boolean previouslyEligible, PostContent previousContent) {
         if (!post.isIncludedInTotalCount()) {
             if (previouslyEligible) {
                 onDeleted(post);
@@ -39,9 +39,6 @@ public class PostAnalysisJobs {
             return;
         }
         var existing = jobs.findForUpdateByPostId(post.getId());
-        if (existing.isEmpty() && !allowNewJob) {
-            return;
-        }
         PostAnalysisInput input = PostAnalysisInput.from(post.getContent());
         if (existing.isEmpty() && previouslyEligible && input.equals(PostAnalysisInput.from(previousContent))) {
             return;

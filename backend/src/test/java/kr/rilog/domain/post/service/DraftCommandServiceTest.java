@@ -109,7 +109,6 @@ class DraftCommandServiceTest {
                 tagAssetsPublisher,
                 viewCountRepository,
                 eventPublisher,
-                new PostAnalysisProperties(false),
                 analysisJobs
         );
     }

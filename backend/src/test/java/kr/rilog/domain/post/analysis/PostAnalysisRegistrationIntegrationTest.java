@@ -13,7 +13,6 @@ import kr.rilog.domain.post.repository.PostRepository;
 import kr.rilog.domain.post.service.DraftCommandService;
 import kr.rilog.domain.post.service.FeedService;
 import kr.rilog.domain.post.service.PostCommandService;
-import kr.rilog.domain.post.service.dto.command.DraftPublishCommand;
 import kr.rilog.domain.post.service.dto.command.DraftSaveCommand;
 import kr.rilog.domain.post.service.dto.command.FullFeedSearchCommand;
 import kr.rilog.domain.post.service.dto.command.PostSaveCommand;
@@ -26,6 +25,7 @@ import kr.rilog.support.PostWebIntegrationSupport;
 import kr.rilog.support.fixure.BlogFixture;
 import kr.rilog.support.fixure.BlogMemberFixture;
 import kr.rilog.support.fixure.PostContentFixture;
+import kr.rilog.support.fixure.PostFixture;
 import kr.rilog.support.fixure.UserFixture;
 import kr.rilog.support.testdouble.MutableClock;
 import kr.rilog.support.testdouble.PublicationEventFailure;
@@ -44,6 +44,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.context.event.ApplicationEvents;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -53,6 +54,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static java.time.ZoneOffset.UTC;
+import static kr.rilog.domain.post.entity.enums.Category.DAILY;
 import static kr.rilog.domain.post.entity.enums.Category.TECH;
 import static kr.rilog.domain.post.entity.enums.Category.UNCATEGORIZED;
 import static kr.rilog.domain.post.entity.enums.PostVisibility.PRIVATE;
@@ -60,14 +62,17 @@ import static kr.rilog.domain.post.entity.enums.PostVisibility.PUBLIC;
 import static kr.rilog.global.exception.GlobalExceptionInformation.INTERNAL_SERVER_ERROR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport {
 
     private static final Instant PUBLISHED_AT = Instant.parse("2026-12-12T04:00:00Z");
+    private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Autowired private PostCommandService posts;
     @Autowired private DraftCommandService drafts;
@@ -101,9 +106,7 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
     void publishesUncategorizedPostAndRequestsPendingJob(String submittedCategory, ApplicationEvents events) throws Exception {
         // given
         var mvc = MockMvcBuilders.webAppContextSetup(context).build();
-        var mapper = JsonMapper.builder().build();
-        var request = mapper.createObjectNode().put("slug", blog.getSlug()).put("title", "제목").put("visibility", "PUBLIC");
-        request.set("content", paragraph("발행 본문"));
+        var request = publicPostRequest(paragraph("발행 본문"));
         if (submittedCategory != null) {
             request.put("category", submittedCategory);
         }
@@ -119,35 +122,65 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
         long postId = mapper.readTree(response.getContentAsByteArray()).at("/data/postId").longValue();
         Job job = job(postId);
 
-        assertThat(job.status()).isEqualTo("PENDING");
-        assertThat(job.nextRunAt()).isEqualTo(LocalDateTime.ofInstant(PUBLISHED_AT, UTC));
-        assertThat(events.stream(PostAnalysisRequestedEvent.class).map(PostAnalysisRequestedEvent::jobId))
-                .containsExactly(job.id());
+        var requestedJobIds = events.stream(PostAnalysisRequestedEvent.class)
+                .map(PostAnalysisRequestedEvent::jobId).toList();
+        var analysisCount = jdbc.queryForObject(
+                "select count(*) from post_analysis where post_id = ?", Long.class, postId);
+        assertSoftly(softly -> {
+            softly.assertThat(job.status()).isEqualTo("PENDING");
+            softly.assertThat(job.nextRunAt()).isEqualTo(LocalDateTime.ofInstant(PUBLISHED_AT, UTC));
+            softly.assertThat(requestedJobIds).containsExactly(job.id());
+            softly.assertThat(analysisCount).isZero();
+        });
         mvc.perform(get("/v1/blogs/{slug}/posts/{postId}", blog.getSlug(), postId))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.category").value("미분류"));
         assertThat(feeds.readFullFeedPostList(new FullFeedSearchCommand(null, null, 0, 10)).posts())
                 .extracting(PostItemResponse::category).containsExactly("미분류");
         assertThat(feeds.readFullFeedPostList(new FullFeedSearchCommand(TECH, null, 0, 10)).posts()).isEmpty();
-        assertThat(jdbc.queryForObject("select count(*) from post_analysis where post_id = ?", Long.class, postId))
-                .isZero();
     }
 
     @Test
     @DisplayName("임시저장 시 작업은 없고 카테고리 없이 초안을 발행하면 미분류 글과 대기 작업이 생긴다.")
-    void draftIsQueuedOnlyWhenPublished() {
+    void draftIsQueuedOnlyWhenPublished() throws Exception {
         // given
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String token = tokens.issue(writer.getId(), GlobalRole.USER, blog.getSlug()).value();
         JsonNode content = paragraph("초안에서 완성한 글");
         long draftId = drafts.saveDraft(new DraftSaveCommand("초안", content), writer.getId()).draftId();
         var jobsBeforePublication = jobs(draftId);
 
         // when
-        drafts.publishDraft(new DraftPublishCommand(blog.getSlug(), "발행", content, null, PUBLIC, null, null),
-                draftId, writer.getId());
+        var result = mvc.perform(put("/v1/drafts/{draftId}/publish", draftId)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(publicPostRequest(content).toString()));
 
         // then
+        result.andExpect(status().isOk());
         assertThat(jobsBeforePublication).isEmpty();
         assertThat(postRepository.findById(draftId).orElseThrow().getCategory()).isEqualTo(UNCATEGORIZED);
         assertThat(job(draftId).status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("카테고리를 생략하고 기존 글의 본문을 수정하면 분류를 유지하고 첫 분석을 예약한다.")
+    void editingWithoutCategoryPreservesExistingClassificationAndQueuesAnalysis() throws Exception {
+        // given
+        var mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        String token = tokens.issue(writer.getId(), GlobalRole.USER, blog.getSlug()).value();
+        var existing = postRepository.saveAndFlush(PostFixture.dailyPublicPublishedRilogPost(blog, writer));
+        var request = publicPostRequest(paragraph("새로 작성한 본문"));
+
+        // when
+        var result = mvc.perform(put("/v1/posts/{postId}", existing.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(request.toString()));
+
+        // then
+        result.andExpect(status().isOk());
+        assertThat(postRepository.findById(existing.getId()).orElseThrow().getCategory()).isEqualTo(DAILY);
+        Job scheduled = job(existing.getId());
+        assertThat(scheduled.status()).isEqualTo("PENDING");
+        assertThat(scheduled.nextRunAt()).isEqualTo(LocalDateTime.ofInstant(PUBLISHED_AT.plusSeconds(60), UTC));
     }
 
     @Test
@@ -185,10 +218,14 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
         update(postId, "두 번째 수정", PUBLIC);
 
         // then
-        assertThat(changed.id()).isEqualTo(initial.id());
-        assertThat(changed.generation()).isEqualTo(initial.generation() + 2);
-        assertThat(changed.nextRunAt()).isEqualTo(LocalDateTime.ofInstant(PUBLISHED_AT.plusSeconds(75), UTC));
-        assertThat(job(postId)).isEqualTo(changed);
+        Job afterSameBodySave = job(postId);
+        var expectedRunAt = LocalDateTime.ofInstant(PUBLISHED_AT.plusSeconds(75), UTC);
+        assertSoftly(softly -> {
+            softly.assertThat(changed.id()).isEqualTo(initial.id());
+            softly.assertThat(changed.generation()).isEqualTo(initial.generation() + 2);
+            softly.assertThat(changed.nextRunAt()).isEqualTo(expectedRunAt);
+            softly.assertThat(afterSameBodySave).isEqualTo(changed);
+        });
     }
 
     @Test
@@ -340,6 +377,12 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
         assertThat(keywordCountBeforeEdits).isZero();
         assertThat(latest.generation()).isEqualTo(initial.generation() + 2);
         assertThat(latest.hash()).isEqualTo(PostAnalysisInput.from(committedBody).hash());
+    }
+
+    private ObjectNode publicPostRequest(JsonNode content) {
+        var request = mapper.createObjectNode().put("slug", blog.getSlug()).put("title", "제목").put("visibility", "PUBLIC");
+        request.set("content", content);
+        return request;
     }
 
     private long publish(PostVisibility visibility, Category submittedCategory) {

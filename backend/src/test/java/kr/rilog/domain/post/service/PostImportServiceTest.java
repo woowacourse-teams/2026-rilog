@@ -84,7 +84,6 @@ class PostImportServiceTest {
                 postRepository, blogRepository, blogMemberRepository, userRepository,
                 chapterRepository, tagAssetsPublisher, selectionRepository, viewCountRepository,
                 eventPublisher,
-                new PostAnalysisProperties(false),
                 analysisJobs
         );
     }
