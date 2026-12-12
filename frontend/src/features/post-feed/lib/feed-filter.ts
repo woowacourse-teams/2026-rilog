@@ -85,6 +85,7 @@ export const buildFeedFilterHref = (searchParams: FeedSearchParams | SearchParam
 
 	currentSearchParams.delete(BLOG_TYPE_PARAM);
 	currentSearchParams.delete(CATEGORY_PARAM);
+	currentSearchParams.delete('page');
 
 	if (nextFilters.blogType !== undefined) {
 		currentSearchParams.set(BLOG_TYPE_PARAM, nextFilters.blogType === 'RILOG' ? 'personal' : 'colog');

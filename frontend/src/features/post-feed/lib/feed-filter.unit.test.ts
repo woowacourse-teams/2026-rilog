@@ -44,6 +44,12 @@ describe('parseFeedFilters', () => {
 });
 
 describe('buildFeedFilterHref', () => {
+	it('필터를 바꾸면 page를 제거하고 정렬과 안내 query를 유지한다', () => {
+		expect(
+			buildFeedFilterHref(new URLSearchParams('order=latest&page=3&notice=auth-required'), { category: 'TECH' }),
+		).toBe('/feeds?order=latest&notice=auth-required&category=tech');
+	});
+
 	it('카테고리만 바꿀 때 blogType과 notice를 유지한다', () => {
 		expect(
 			buildFeedFilterHref(new URLSearchParams('blogType=colog&category=tech&notice=auth-required'), {

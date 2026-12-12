@@ -12,13 +12,14 @@ type MockNextLinkProps = ComponentProps<'a'> & {
 	scroll?: boolean;
 };
 
-const route = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
+const route = vi.hoisted(() => ({ searchParams: new URLSearchParams(), push: vi.fn() }));
 const analyticsMock = vi.hoisted(() => ({ feedCategoryFilterClicked: vi.fn() }));
 
 vi.mock('@/features/analytics/model/events', () => ({ analytics: analyticsMock }));
 
 vi.mock('next/navigation', () => ({
 	useSearchParams: () => route.searchParams,
+	useRouter: () => ({ push: route.push }),
 }));
 
 vi.mock('next/link', () => ({
@@ -39,6 +40,15 @@ describe('PostFeedHeader', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		route.searchParams = new URLSearchParams();
+	});
+
+	it('후속 페이지에서 정렬을 바꾸면 필터를 유지하며 첫 페이지로 라우팅한다', () => {
+		route.searchParams = new URLSearchParams('page=3&category=tech&order=trending');
+		render(<PostFeedHeader id="post-feed-categories" />);
+
+		fireEvent.change(screen.getByRole('combobox'), { target: { value: 'latest' } });
+
+		expect(route.push).toHaveBeenCalledWith('/feeds?category=tech&order=latest', { scroll: false });
 	});
 
 	it('현재 전체를 제외한 기술, 일상, 회고 클릭을 선택한 카테고리와 함께 기록한다', () => {
@@ -135,7 +145,7 @@ describe('PostFeedHeader', () => {
 
 	it('깊은 스크롤의 일반 클릭은 비-sticky 피드 시작점으로 이동하며 modifier 클릭은 보존한다', () => {
 		route.searchParams = new URLSearchParams('category=tech');
-		const pushState = vi.spyOn(window.history, 'pushState');
+		const pushState = route.push;
 		const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 		const animationFrames: FrameRequestCallback[] = [];
 		vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
@@ -159,7 +169,7 @@ describe('PostFeedHeader', () => {
 		);
 
 		fireEvent.click(screen.getByRole('link', { name: '일상' }));
-		expect(pushState).toHaveBeenCalledWith(null, '', '/feeds?category=daily');
+		expect(pushState).toHaveBeenCalledWith('/feeds?category=daily', { scroll: false });
 		animationFrames.shift()?.(0);
 		animationFrames.shift()?.(1_000);
 		expect(scrollTo).toHaveBeenLastCalledWith({ top: 368, behavior: 'auto' });

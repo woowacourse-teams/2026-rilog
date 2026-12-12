@@ -1,6 +1,6 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import type { BlogType } from '@/domains/blog/model/blog';
 import { POST_CATEGORY_OPTIONS } from '@/domains/post/model/post';
@@ -25,6 +25,7 @@ interface PostFeedHeaderProps {
 }
 
 export default function PostFeedHeader({ id }: PostFeedHeaderProps) {
+	const router = useRouter();
 	const searchParams = useSearchParams();
 	const filters = parseFeedFilters(searchParams);
 	const { headerRef, isHidden, isFilterScrolling } = usePostFeedHeaderScroll();
@@ -59,13 +60,14 @@ export default function PostFeedHeader({ id }: PostFeedHeaderProps) {
 							<li key={label} className="shrink-0">
 								<CustomLink
 									href={href}
+									prefetchType="none"
 									scroll={false}
 									onClick={
 										isCurrent ? undefined : () => analytics.feedCategoryFilterClicked({ category: value ?? 'ALL' })
 									}
 									onNavigate={(event) => {
 										event.preventDefault();
-										navigateFeedFilter(href);
+										navigateFeedFilter(href, (nextHref) => router.push(nextHref, { scroll: false }));
 									}}
 									aria-current={isCurrent ? 'page' : undefined}
 									className={`${isCurrent ? 'font-semibold text-text-primary' : 'text-text-secondary hover:text-focus-ring'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring`}

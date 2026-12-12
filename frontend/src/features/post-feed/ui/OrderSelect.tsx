@@ -1,6 +1,6 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import type { ChangeEvent } from 'react';
 
@@ -13,12 +13,16 @@ interface OrderSelectProps {
 }
 
 export default function OrderSelect({ value }: OrderSelectProps) {
+	const router = useRouter();
 	const searchParams = useSearchParams();
 
 	const handleChange = (e: ChangeEvent<HTMLSelectElement>) => {
 		const nextSearchParams = new URLSearchParams(searchParams.toString());
+		nextSearchParams.delete('page');
 		nextSearchParams.set('order', e.currentTarget.value);
-		navigateFeedFilter(`${APP_ROUTES.feeds}?${nextSearchParams.toString()}`);
+		navigateFeedFilter(`${APP_ROUTES.feeds}?${nextSearchParams.toString()}`, (href) =>
+			router.push(href, { scroll: false }),
+		);
 	};
 
 	return (

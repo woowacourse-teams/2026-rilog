@@ -6,8 +6,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ContentLoadFailureTracker from '@/features/analytics/ui/ContentLoadFailureTracker';
 import FeedViewTracker from '@/features/analytics/ui/FeedViewTracker';
 import { parseFeedFilters } from '@/features/post-feed/lib/feed-filter';
+import { buildFeedPageHref, parseFeedPage } from '@/features/post-feed/lib/feed-pagination';
+import { scrollToFeedTarget } from '@/features/post-feed/lib/navigate-feed-filter';
 import type { FullFeedPostsFilters } from '@/shared/api/feeds/types';
 import Button from '@/shared/ui/button/Button';
+import CustomLink from '@/shared/ui/link/CustomLink';
 
 import { usePostFeed } from '../hooks/use-post-feed';
 import { deduplicatePostFeedItems } from '../lib/deduplicate-post-feed-items';
@@ -18,30 +21,73 @@ import PostFeedSkeleton from './PostFeedSkeleton';
 interface PostFeedGridProps {
 	initialFilters: FullFeedPostsFilters;
 	initialRequestFailed?: boolean;
+	initialPage?: number;
 }
 
 const POST_FEED_CONTENT_ID = 'post-feed-content';
 
-export default function PostFeedGrid({ initialFilters, initialRequestFailed = false }: PostFeedGridProps) {
+export default function PostFeedGrid({
+	initialFilters,
+	initialRequestFailed = false,
+	initialPage = 0,
+}: PostFeedGridProps) {
 	const searchParams = useSearchParams();
 	const filters = parseFeedFilters(searchParams);
+	const page = parseFeedPage(searchParams) ?? 1;
 	const isInitialFilter =
 		filters.category === initialFilters.category &&
 		filters.blogType === initialFilters.blogType &&
-		(filters.order ?? 'trending') === (initialFilters.order ?? 'trending');
+		(filters.order ?? 'trending') === (initialFilters.order ?? 'trending') &&
+		page - 1 === initialPage;
 	const [isInitialQueryEnabled, setIsInitialQueryEnabled] = useState(!initialRequestFailed);
 	const isQueryEnabled = isInitialQueryEnabled || !isInitialFilter;
 	const sentinelRef = useRef<HTMLDivElement>(null);
-	const query = usePostFeed({ isEnabled: isQueryEnabled, ...filters });
+	const query = usePostFeed({ isEnabled: isQueryEnabled, initialPage: page - 1, ...filters });
 	const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = query;
 
 	const posts = useMemo(
-		() => deduplicatePostFeedItems(query.data?.pages.flatMap((page) => page.items) ?? []),
+		() => deduplicatePostFeedItems(query.data?.pages.flatMap((feedPage) => feedPage.items) ?? []),
 		[query.data?.pages],
 	);
 
 	const hasInitialError =
 		(isInitialFilter && !isInitialQueryEnabled && initialRequestFailed) || (query.isError && posts.length === 0);
+	const firstPage = query.data?.pages[0];
+	const previousHref = page > 1 ? buildFeedPageHref(filters, page - 1) : undefined;
+	const nextHref = firstPage?.hasNext ? buildFeedPageHref(filters, page + 1) : undefined;
+	const pagination =
+		previousHref || nextHref ? (
+			<nav
+				aria-label="피드 페이지"
+				className="mb-6 flex items-center justify-between gap-4 text-body-4 text-text-secondary"
+			>
+				<span>{page}페이지부터</span>
+				<div className="flex gap-4">
+					{previousHref && (
+						<CustomLink
+							href={previousHref}
+							prefetchType="none"
+							scroll={false}
+							onNavigate={() => scrollToFeedTarget()}
+							className="rounded-sm underline hover:text-focus-ring focus-visible:outline-2 focus-visible:outline-focus-ring"
+						>
+							이전 페이지
+						</CustomLink>
+					)}
+					{nextHref && (
+						<CustomLink
+							href={nextHref}
+							prefetchType="none"
+							scroll={false}
+							onNavigate={() => scrollToFeedTarget()}
+							className="rounded-sm underline hover:text-focus-ring focus-visible:outline-2 focus-visible:outline-focus-ring"
+						>
+							다음 페이지
+						</CustomLink>
+					)}
+				</div>
+			</nav>
+		) : null;
 	useEffect(() => {
 		const sentinel = sentinelRef.current;
 
@@ -80,6 +126,7 @@ export default function PostFeedGrid({ initialFilters, initialRequestFailed = fa
 					<h2 id="post-feed-heading" className="sr-only">
 						최신 게시글
 					</h2>
+					{pagination}
 					<div className="flex min-h-64 flex-col items-center justify-center gap-5 text-center" role="alert">
 						<p className="text-body-3 text-text-secondary">피드를 불러오지 못했어요.</p>
 						<Button
@@ -114,11 +161,12 @@ export default function PostFeedGrid({ initialFilters, initialRequestFailed = fa
 					<h2 id="post-feed-heading" className="sr-only">
 						최신 게시글
 					</h2>
+					{pagination}
 					<p
 						className="flex min-h-64 items-center justify-center text-center text-body-3 text-text-secondary"
 						role="status"
 					>
-						아직 발행된 게시글이 없어요.
+						{page > 1 ? '이 페이지에는 게시글이 없어요.' : '아직 발행된 게시글이 없어요.'}
 					</p>
 				</section>
 			);
@@ -133,6 +181,7 @@ export default function PostFeedGrid({ initialFilters, initialRequestFailed = fa
 				<h2 id="post-feed-heading" className="sr-only">
 					최신 게시글
 				</h2>
+				{pagination}
 				<ul className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 					{posts.map((post, index) => (
 						<PostFeedCard key={post.id} post={post} position={index + 1} />
