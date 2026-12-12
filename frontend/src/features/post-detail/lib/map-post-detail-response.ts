@@ -1,13 +1,14 @@
 import type { Blog } from '@/domains/blog/model/blog';
-import type { PostDetail, PostDetailAuthor } from '@/domains/post/model/post';
+import { resolvePostAuthorName } from '@/domains/post/lib/resolve-post-author-name';
+import type { PostDetail } from '@/domains/post/model/post';
 import type { PostDetailResponse } from '@/shared/api/posts/types';
 
 import { mapPostCategoryResponse } from './map-post-category-response';
 
 export const mapPostDetailResponse = (response: PostDetailResponse, postId?: number): PostDetail => {
-	const author: PostDetailAuthor = {
+	const author: PostDetail['author'] = {
 		id: response.author.userId,
-		nickname: response.author.nickname || response.author.name || '알 수 없음',
+		...resolvePostAuthorName(response.author),
 		slug: response.author.slug,
 		profileImageUrl: response.author.profileImageUrl ?? null,
 		// 저자 소개는 게시글 상세 API 계약에 추가된 뒤 연결한다.

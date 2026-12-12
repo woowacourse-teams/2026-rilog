@@ -218,6 +218,7 @@ export function createPostDetailFixture(overrides: Partial<PostDetail> = {}): Po
 		author: {
 			id: 1,
 			nickname: '김지연',
+			hasName: true,
 			slug: 'kim-jiyeon',
 			profileImageUrl: null,
 			description: '사용자 경험을 고민하며 기록하는 개발자입니다.',
