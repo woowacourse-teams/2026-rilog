@@ -10,6 +10,7 @@ import kr.rilog.domain.blog.exception.BlogException;
 import kr.rilog.domain.blog.repository.BlogMemberRepository;
 import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
+import kr.rilog.domain.post.analysis.PostAnalysisJobs;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.Category;
 import kr.rilog.domain.post.entity.enums.PostStatus;
@@ -53,7 +54,6 @@ import static kr.rilog.support.fixure.PostContentFixture.IMAGE_URL_B;
 import static kr.rilog.support.fixure.PostContentFixture.content;
 import static kr.rilog.support.fixure.PostContentFixture.imageBlock;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -95,6 +95,9 @@ class DraftCommandServiceTest {
 
     private DraftCommandService draftCommandService;
 
+    @Mock
+    private PostAnalysisJobs analysisJobs;
+
     @BeforeEach
     void setUp() {
         draftCommandService = new DraftCommandService(
@@ -105,7 +108,9 @@ class DraftCommandServiceTest {
                 chapterRepository,
                 tagAssetsPublisher,
                 viewCountRepository,
-                eventPublisher
+                eventPublisher,
+                new PostAnalysisProperties(false),
+                analysisJobs
         );
     }
 
@@ -186,7 +191,7 @@ class DraftCommandServiceTest {
                 content(imageBlock(IMAGE_URL_B)).getContent()
         );
         TagAssets previous = draft.getTagAssets();
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.of(draft));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.of(draft));
 
         // when
         DraftIdResult result = draftCommandService.overwriteDraft(command, DRAFT_ID, WRITER_ID);
@@ -204,7 +209,7 @@ class DraftCommandServiceTest {
                 "덮어쓴 초안",
                 content(imageBlock(IMAGE_URL_B)).getContent()
         );
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.empty());
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.empty());
 
         // when
         Throwable thrown = catchThrowable(() -> draftCommandService.overwriteDraft(command, DRAFT_ID, WRITER_ID));
@@ -225,10 +230,13 @@ class DraftCommandServiceTest {
                 "덮어쓴 초안",
                 content(imageBlock(IMAGE_URL_B)).getContent()
         );
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.of(draft));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.of(draft));
 
-        // when & then
-        assertThatThrownBy(() -> draftCommandService.overwriteDraft(command, DRAFT_ID, 99L))
+        // when
+        Throwable thrown = catchThrowable(() -> draftCommandService.overwriteDraft(command, DRAFT_ID, 99L));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(NOT_POST_AUTHOR.getMessage());
         verify(tagAssetsPublisher, never()).synchronize(any(), any(), any());
@@ -257,7 +265,7 @@ class DraftCommandServiceTest {
         );
         BlogMember membership = BlogMember.createOwner(rilog, writer, NOW);
         TagAssets previous = draft.getTagAssets();
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.of(draft));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.of(draft));
         when(userRepository.findById(WRITER_ID)).thenReturn(Optional.of(writer));
         when(blogMemberRepository.findWithBlogBySlugAndUserId(Slug.from(rilog.getSlug()), WRITER_ID))
                 .thenReturn(Optional.of(membership));
@@ -292,10 +300,13 @@ class DraftCommandServiceTest {
                 THUMBNAIL_URL,
                 null
         );
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.of(draft));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.of(draft));
 
-        // when & then
-        assertThatThrownBy(() -> draftCommandService.publishDraft(command, DRAFT_ID, 99L))
+        // when
+        Throwable thrown = catchThrowable(() -> draftCommandService.publishDraft(command, DRAFT_ID, 99L));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(NOT_POST_AUTHOR.getMessage());
         verify(tagAssetsPublisher, never()).synchronize(any(), any(), any());
@@ -310,7 +321,7 @@ class DraftCommandServiceTest {
         // given
         Post draft = draftWithImage(IMAGE_URL_A);
         TagAssets assets = draft.getTagAssets();
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.of(draft));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.of(draft));
 
         // when
         draftCommandService.deleteDraft(DRAFT_ID, WRITER_ID);
@@ -324,10 +335,13 @@ class DraftCommandServiceTest {
     void deleteDraftDoesNotDetachTagAssetsWhenRequesterIsNotWriter() {
         // given
         Post draft = draftWithImage(IMAGE_URL_A);
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.of(draft));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.of(draft));
 
-        // when & then
-        assertThatThrownBy(() -> draftCommandService.deleteDraft(DRAFT_ID, 99L))
+        // when
+        Throwable thrown = catchThrowable(() -> draftCommandService.deleteDraft(DRAFT_ID, 99L));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(NOT_POST_AUTHOR.getMessage());
         verify(tagAssetsPublisher, never()).detach(any(), any());
@@ -338,7 +352,7 @@ class DraftCommandServiceTest {
     @DisplayName("존재하지 않는 초안을 삭제하면 초안을 찾을 수 없다는 예외가 발생한다.")
     void deleteDraftRejectsMissingDraft() {
         // given
-        when(postRepository.findDraftById(DRAFT_ID)).thenReturn(Optional.empty());
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(DRAFT_ID, PostStatus.DRAFT)).thenReturn(Optional.empty());
 
         // when
         Throwable thrown = catchThrowable(() -> draftCommandService.deleteDraft(DRAFT_ID, WRITER_ID));

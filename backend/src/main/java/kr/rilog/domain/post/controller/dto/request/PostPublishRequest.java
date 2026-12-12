@@ -24,7 +24,7 @@ public record PostPublishRequest(
         @NotNull(message = "본문은 필수입니다.")
         JsonNode content,
 
-        @NotNull(message = "카테고리는 필수입니다.")
+        @PostCategoryInput
         Category category,
 
         @NotNull(message = "공개 범위는 필수입니다.")

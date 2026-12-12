@@ -22,6 +22,7 @@ import kr.rilog.domain.blog.repository.BlogMemberRepository;
 import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
 import kr.rilog.domain.comment.repository.CommentAnchorSelectionRepository;
+import kr.rilog.domain.post.analysis.PostAnalysisJobs;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.Category;
 import kr.rilog.domain.post.entity.enums.PostStatus;
@@ -58,6 +59,7 @@ import static kr.rilog.domain.post.exception.PostErrorInformation.POST_DELETE_FO
 import static kr.rilog.domain.user.exception.UserErrorInformation.USER_NOT_FOUND;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -107,6 +109,9 @@ class PostCommandServiceTest {
 
     private PostCommandService postCommandService;
 
+    @Mock
+    private PostAnalysisJobs analysisJobs;
+
     @BeforeEach
     void setUp() {
         postCommandService = new PostCommandService(
@@ -118,7 +123,9 @@ class PostCommandServiceTest {
                 tagAssetsPublisher,
                 commentAnchorSelectionRepository,
                 viewCountRepository,
-                eventPublisher
+                eventPublisher,
+                new PostAnalysisProperties(false),
+                analysisJobs
         );
     }
 
@@ -286,7 +293,7 @@ class PostCommandServiceTest {
         // given
         User writer = createWriter();
         Post publicPost = createPost(writer, PostVisibility.PUBLIC);
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED))
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED))
                 .thenReturn(Optional.of(publicPost));
         when(blogMemberRepository.findByBlogIdAndUserIdAndStatusAndDeletedAtIsNull(
                 RILOG_ID,
@@ -294,8 +301,11 @@ class PostCommandServiceTest {
                 BlogMemberStatus.ACTIVE
         )).thenReturn(Optional.empty());
 
-        // when - then
-        assertThatThrownBy(() -> postCommandService.deletePublishedPost(POST_ID, WRITER_ID))
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.deletePublishedPost(POST_ID, WRITER_ID));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(POST_DELETE_FORBIDDEN.getMessage());
     }
@@ -337,7 +347,7 @@ class PostCommandServiceTest {
         }
         Blog target = targetType == BlogType.COLOG ? colog : rilog;
         PostUpdateCommand command = PostFixture.updateCommandTo(target.getSlug());
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
         when(blogMemberRepository.findWithBlogBySlugAndUserId(Slug.from(RILOG_SLUG), WRITER_ID))
                 .thenReturn(Optional.of(BlogMember.createOwner(rilog, writer, joinedAt)));
         if (sourceType == BlogType.COLOG || targetType == BlogType.COLOG) {
@@ -358,11 +368,14 @@ class PostCommandServiceTest {
     @DisplayName("발행 게시글이 조회되지 않으면 수정과 후속 작업을 수행하지 않는다.")
     void updateRejectsUnavailablePublishedPostWithoutSideEffects() {
         // given
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.empty());
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.empty());
         PostUpdateCommand command = PostFixture.updateCommandTo(RILOG_SLUG);
 
-        // when & then
-        assertThatThrownBy(() -> postCommandService.update(command, POST_ID, WRITER_ID))
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.update(command, POST_ID, WRITER_ID));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(POST_NOT_FOUND.getMessage());
         verifyNoInteractions(blogMemberRepository, chapterRepository, commentAnchorSelectionRepository,
@@ -373,10 +386,13 @@ class PostCommandServiceTest {
     @DisplayName("존재하지 않는 발행 게시글은 삭제 후속 작업을 수행하지 않는다.")
     void deleteRejectsUnavailablePublishedPostWithoutSideEffects() {
         // given
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.empty());
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.empty());
 
-        // when & then
-        assertThatThrownBy(() -> postCommandService.deletePublishedPost(POST_ID, WRITER_ID))
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.deletePublishedPost(POST_ID, WRITER_ID));
+
+        // then
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(POST_NOT_FOUND.getMessage());
         verifyNoInteractions(blogMemberRepository, tagAssetsPublisher, eventPublisher);
@@ -392,18 +408,21 @@ class PostCommandServiceTest {
         Blog colog = createColog();
         Post post = PostFixture.publicPublishedColog(createRilog(writer), colog, writer);
         BlogMember member = BlogMember.invite(colog, requester, "팀원", permission, LocalDateTime.of(2026, 8, 1, 12, 0));
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
         when(blogMemberRepository.findByBlogIdAndUserIdAndStatusAndDeletedAtIsNull(
                 COLOG_ID, REQUESTER_ID, BlogMemberStatus.ACTIVE
         )).thenReturn(Optional.of(member));
 
-        // when & then
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.deletePublishedPost(POST_ID, REQUESTER_ID));
+
+        // then
         if (permission == BlogPermission.ADMIN) {
-            postCommandService.deletePublishedPost(POST_ID, REQUESTER_ID);
+            assertThat(thrown).isNull();
             assertThat(post.getDeletedAt()).isNotNull();
             verify(tagAssetsPublisher).detach(REQUESTER_ID, post.getTagAssets());
         } else {
-            assertDeleteForbiddenAndUnchanged(post);
+            assertDeleteForbiddenAndUnchanged(thrown, post);
         }
     }
 
@@ -413,13 +432,16 @@ class PostCommandServiceTest {
         // given
         User writer = createWriter();
         Post post = PostFixture.publicPublishedColog(createRilog(writer), createColog(), writer);
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
         when(blogMemberRepository.findByBlogIdAndUserIdAndStatusAndDeletedAtIsNull(
                 COLOG_ID, REQUESTER_ID, BlogMemberStatus.ACTIVE
         )).thenReturn(Optional.empty());
 
-        // when & then
-        assertDeleteForbiddenAndUnchanged(post);
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.deletePublishedPost(POST_ID, REQUESTER_ID));
+
+        // then
+        assertDeleteForbiddenAndUnchanged(thrown, post);
         verify(blogMemberRepository).findByBlogIdAndUserIdAndStatusAndDeletedAtIsNull(
                 COLOG_ID, REQUESTER_ID, BlogMemberStatus.ACTIVE
         );
@@ -430,17 +452,20 @@ class PostCommandServiceTest {
     void deleteRilogPostRejectsNonWriter() {
         // given
         Post post = createPost(createWriter(), PostVisibility.PUBLIC);
-        when(postRepository.findDetailByIdAndStatus(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
+        when(postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(POST_ID, PostStatus.PUBLISHED)).thenReturn(Optional.of(post));
         when(blogMemberRepository.findByBlogIdAndUserIdAndStatusAndDeletedAtIsNull(
                 RILOG_ID, REQUESTER_ID, BlogMemberStatus.ACTIVE
         )).thenReturn(Optional.empty());
 
-        // when & then
-        assertDeleteForbiddenAndUnchanged(post);
+        // when
+        Throwable thrown = catchThrowable(() -> postCommandService.deletePublishedPost(POST_ID, REQUESTER_ID));
+
+        // then
+        assertDeleteForbiddenAndUnchanged(thrown, post);
     }
 
-    private void assertDeleteForbiddenAndUnchanged(Post post) {
-        assertThatThrownBy(() -> postCommandService.deletePublishedPost(POST_ID, REQUESTER_ID))
+    private void assertDeleteForbiddenAndUnchanged(Throwable thrown, Post post) {
+        assertThat(thrown)
                 .isInstanceOf(PostException.class)
                 .hasMessage(POST_DELETE_FORBIDDEN.getMessage());
         assertThat(post.getDeletedAt()).isNull();
