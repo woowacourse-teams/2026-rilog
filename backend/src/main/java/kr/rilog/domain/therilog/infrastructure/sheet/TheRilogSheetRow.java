@@ -44,6 +44,7 @@ public record TheRilogSheetRow(
 
     public Category parseCategory() {
         return Arrays.stream(Category.values())
+                .filter(candidate -> candidate != Category.UNCATEGORIZED)
                 .filter(candidate -> candidate.name().equals(category) || candidate.getName().equals(category))
                 .findFirst()
                 .orElseThrow(() -> new TheRilogSheetException(INVALID_THE_RILOG_SHEET_INPUT));
