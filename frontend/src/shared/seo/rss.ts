@@ -1,9 +1,15 @@
-import type { BlogRssPost } from '@/shared/api/blogs/types';
 import { parseApiUtcDate } from '@/shared/utils/parse-api-utc-date';
 
 import { toAbsoluteSiteUrl } from './site-url';
 
-type RssPost = Omit<BlogRssPost, 'visibility'>;
+interface RssItem {
+	postId: number;
+	title: string;
+	category?: string | null;
+	publishedAt: string;
+	author: { nickname: string };
+	owner: { slug: string };
+}
 
 interface RssChannel {
 	title: string;
@@ -25,7 +31,7 @@ const escapeXml = (value: string) =>
 		.replaceAll('"', '&quot;')
 		.replaceAll("'", '&apos;');
 
-export const buildRss = (posts: readonly RssPost[], channel: RssChannel) => {
+export const buildRss = (posts: readonly RssItem[], channel: RssChannel) => {
 	const lastBuildDate = posts[0]?.publishedAt
 		? (parseApiUtcDate(posts[0].publishedAt)?.toUTCString() ?? new Date().toUTCString())
 		: new Date().toUTCString();
@@ -35,10 +41,10 @@ export const buildRss = (posts: readonly RssPost[], channel: RssChannel) => {
 		.map((post) => {
 			const link = toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`);
 			const pubDate = parseApiUtcDate(post.publishedAt)?.toUTCString() ?? '';
-			const title = escapeXml(post.title ?? '');
-			const author = escapeXml(post.author.nickname ?? '');
+			const title = escapeXml(post.title);
+			const author = escapeXml(post.author.nickname);
 			const category = post.category ? `<category>${escapeXml(post.category)}</category>` : '';
-			const description = escapeXml(`${author}의 글 · ${post.category ?? ''}`.trim());
+			const description = escapeXml(`${post.author.nickname}의 글 · ${post.category ?? ''}`.trim());
 
 			return `  <item>
     <title>${title}</title>

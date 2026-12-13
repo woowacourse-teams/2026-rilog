@@ -1,10 +1,7 @@
-import type { Options } from 'ky';
-
 import type {
 	BlogProfileUpdateRequest,
 	BlogIndexResponse,
 	BlogPublicProfileResponse,
-	BlogRssPost,
 	ChapterCreateRequest,
 	ChapterRenameRequest,
 	ChapterResponse,
@@ -15,7 +12,6 @@ import type {
 import { apiClient, apiRequest, kyInstance } from '@/shared/api/client';
 import { isRecord, parseApiJsonResponse } from '@/shared/api/response-validation';
 import type { ApiResponse } from '@/shared/api/shared.types';
-import { parseApiUtcDate } from '@/shared/utils/parse-api-utc-date';
 import { stripAtPrefix } from '@/shared/utils/strip-at-prefix';
 
 export const updateBlogProfile = (slug: string, request: BlogProfileUpdateRequest) => {
@@ -137,54 +133,4 @@ export const readPublicBlogChapterPosts = ({ slug, chapterId, page, size }: Publ
 		},
 		{ method: 'GET', url },
 	);
-};
-
-const isBlogRssPost = (value: unknown): value is BlogRssPost =>
-	isRecord(value) &&
-	isId(value.postId) &&
-	typeof value.title === 'string' &&
-	typeof value.category === 'string' &&
-	typeof value.visibility === 'string' &&
-	typeof value.publishedAt === 'string' &&
-	parseApiUtcDate(value.publishedAt) !== null &&
-	isRecord(value.author) &&
-	typeof value.author.nickname === 'string' &&
-	isRecord(value.owner) &&
-	typeof value.owner.slug === 'string' &&
-	value.owner.slug.trim() !== '';
-
-const isBlogRssPosts = (value: unknown): value is { posts: BlogRssPost[] } =>
-	isRecord(value) && Array.isArray(value.posts) && value.posts.every(isBlogRssPost);
-
-const isBlogRssProfile = (value: unknown): value is { name: string } =>
-	isRecord(value) && typeof value.name === 'string' && value.name.trim() !== '';
-
-export const readBlogRssFeed = async (slug: string) => {
-	const profileUrl = `v1/blogs/${encodeURIComponent(slug)}`;
-	const postsUrl = `${profileUrl}/posts`;
-	const options: Options = {
-		credentials: 'omit',
-		retry: 0,
-		fetch: (input, init) => fetch(input, { ...init, next: { revalidate: 600 } }),
-	};
-	const {
-		data: { posts },
-	} = await apiRequest(
-		async () => {
-			const response = await kyInstance.get(postsUrl, { ...options, searchParams: { page: 0, size: 50 } });
-			return parseApiJsonResponse(response, 'readBlogRssPosts', isBlogRssPosts);
-		},
-		{ method: 'GET', url: postsUrl },
-	);
-	const {
-		data: { name },
-	} = await apiRequest(
-		async () => {
-			const response = await kyInstance.get(profileUrl, options);
-			return parseApiJsonResponse(response, 'readBlogRssProfile', isBlogRssProfile);
-		},
-		{ method: 'GET', url: profileUrl },
-	);
-
-	return { name, posts };
 };
