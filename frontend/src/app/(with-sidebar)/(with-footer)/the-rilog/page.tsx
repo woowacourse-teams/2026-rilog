@@ -4,6 +4,7 @@ import TheRilogAnalyticsTracker from '@/features/analytics/ui/TheRilogAnalyticsT
 import { loadTheRilogContent } from '@/features/the-rilog/server/load-the-rilog-content';
 import { APP_ROUTES } from '@/shared/routes/app-routes';
 import { createSocialMetadata, DEFAULT_OG_IMAGE, SITE_NAME } from '@/shared/seo/create-social-metadata';
+import { withFeedAlternates } from '@/shared/seo/feed-alternates';
 import TheRilogMagazine from '@/widgets/the-rilog/ui/TheRilogMagazine';
 
 const THE_RILOG_TITLE = `The ${SITE_NAME}`;
@@ -15,7 +16,7 @@ export const revalidate = false;
 export const metadata: Metadata = {
 	title: THE_RILOG_TITLE,
 	description: THE_RILOG_DESCRIPTION,
-	alternates: { canonical: APP_ROUTES.theRilog },
+	alternates: withFeedAlternates({ canonical: APP_ROUTES.theRilog }),
 	...createSocialMetadata({
 		description: THE_RILOG_DESCRIPTION,
 		image: DEFAULT_OG_IMAGE,

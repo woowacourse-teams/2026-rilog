@@ -14,6 +14,7 @@ import {
 	SITE_DESCRIPTION,
 	SITE_NAME,
 } from '@/shared/seo/create-social-metadata';
+import { withFeedAlternates } from '@/shared/seo/feed-alternates';
 import { siteUrl } from '@/shared/seo/site-url';
 
 import './globals.css';
@@ -31,12 +32,7 @@ export const metadata: Metadata = {
 	title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
 	description: SITE_DESCRIPTION,
 	applicationName: SITE_NAME,
-	alternates: {
-		types: {
-			'application/rss+xml': '/rss.xml',
-			'application/feed+json': '/feed.json',
-		},
-	},
+	alternates: withFeedAlternates(),
 	...createSocialMetadata({
 		description: SITE_DESCRIPTION,
 		image: DEFAULT_OG_IMAGE,
