@@ -114,3 +114,13 @@ export interface PublicBlogChapterPostsRequest {
 	page: number;
 	size: number;
 }
+
+export interface BlogRssPost {
+	postId: number;
+	title: string;
+	category: string;
+	visibility: string;
+	publishedAt: string;
+	author: Pick<AuthorResponse, 'nickname'>;
+	owner: Pick<OwnerResponse, 'slug'>;
+}
