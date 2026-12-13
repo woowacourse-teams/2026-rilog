@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { normalizeApiError } from '@/shared/api/api-error';
@@ -5,7 +7,7 @@ import { getApiRequestDiagnostics } from '@/shared/api/request-diagnostics';
 import { apiErrorReporter } from '@/shared/error-tracking/api-error-reporter-instance';
 import { toAbsoluteSiteUrl } from '@/shared/seo/site-url';
 
-import { GET, revalidate } from './route';
+import { GET } from './route';
 
 vi.hoisted(() => {
 	process.env.NEXT_PUBLIC_API_BASE_URL = 'https://api.rilog.test';
@@ -81,7 +83,6 @@ describe('블로그 RSS', () => {
 		expect(xml).toContain(`<link>${toAbsoluteSiteUrl('/@sample_team/posts/42')}</link>`);
 		expect(xml).not.toContain('비공개 글');
 		expect(xml).not.toContain('/posts/43');
-		expect(revalidate).toBe(600);
 		expect(
 			fetchMock.mock.calls.map(([request]) => [
 				request.method,
@@ -93,6 +94,24 @@ describe('블로그 RSS', () => {
 			['GET', postsUrl, null, null],
 			['GET', profileUrl, null, null],
 		]);
+	});
+
+	it('공개 글의 소유 블로그가 누락되어 XML을 만들 수 없으면 503을 반환하고 보고한다', async () => {
+		const report = vi.spyOn(apiErrorReporter, 'report').mockImplementation(() => undefined);
+		mockApi(() => postsResponse([{ ...publicPost, owner: null }]));
+
+		expect((await readRss()).status).toBe(503);
+		expect(report).toHaveBeenCalledTimes(1);
+	});
+
+	it('XML에서 허용하지 않는 문자가 블로그 이름에 있어도 파싱할 수 있는 RSS를 반환한다', async () => {
+		mockApi(undefined, () => profileResponse('개발\u000B일지'));
+
+		const response = await readRss();
+		const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+
+		expect(response.status).toBe(200);
+		expect(xml.querySelector('channel > title')?.textContent).toBe('개발일지 | Rilog.');
 	});
 
 	it('게시글이 없는 블로그에도 공개 프로필 이름으로 유효한 피드를 제공한다', async () => {

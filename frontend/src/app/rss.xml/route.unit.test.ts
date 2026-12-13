@@ -46,4 +46,32 @@ describe('rss.xml', () => {
 		expect(xml).not.toContain('<author>작성자</author>');
 		expect(xml).toContain('<pubDate>Tue, 01 Sep 2026 00:00:00 GMT</pubDate>');
 	});
+
+	it('작성자 이름이 null인 공개 글은 빈 creator로 제공한다', async () => {
+		vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue(
+				Response.json({
+					data: {
+						posts: [
+							{
+								postId: 1,
+								title: '게시글',
+								publishedAt: '2026-09-01T00:00:00',
+								author: { nickname: null },
+								owner: { slug: 'owner' },
+								category: '기술',
+							},
+						],
+					},
+				}),
+			),
+		);
+
+		const response = await GET();
+
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain('<dc:creator></dc:creator>');
+	});
 });

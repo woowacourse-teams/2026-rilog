@@ -4,10 +4,10 @@ import { toAbsoluteSiteUrl } from './site-url';
 
 interface RssItem {
 	postId: number;
-	title: string;
+	title: string | null;
 	category?: string | null;
 	publishedAt: string;
-	author: { nickname: string };
+	author: { nickname: string | null };
 	owner: { slug: string };
 }
 
@@ -23,8 +23,10 @@ export const RSS_HEADERS = {
 	'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600',
 };
 
+// XML 1.0에서 허용하는 문자 범위만 남긴다.
 const escapeXml = (value: string) =>
 	value
+		.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
 		.replaceAll('&', '&amp;')
 		.replaceAll('<', '&lt;')
 		.replaceAll('>', '&gt;')
@@ -41,10 +43,11 @@ export const buildRss = (posts: readonly RssItem[], channel: RssChannel) => {
 		.map((post) => {
 			const link = toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`);
 			const pubDate = parseApiUtcDate(post.publishedAt)?.toUTCString() ?? '';
-			const title = escapeXml(post.title);
-			const author = escapeXml(post.author.nickname);
+			const title = escapeXml(post.title ?? '');
+			const nickname = post.author.nickname ?? '';
+			const author = escapeXml(nickname);
 			const category = post.category ? `<category>${escapeXml(post.category)}</category>` : '';
-			const description = escapeXml(`${post.author.nickname}의 글 · ${post.category ?? ''}`.trim());
+			const description = escapeXml(`${nickname}의 글 · ${post.category ?? ''}`.trim());
 
 			return `  <item>
     <title>${title}</title>

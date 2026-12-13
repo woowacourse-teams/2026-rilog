@@ -9,8 +9,6 @@ import { buildBlogHomePath } from '@/shared/routes/app-routes';
 import { SITE_NAME } from '@/shared/seo/create-social-metadata';
 import { buildRss, RSS_HEADERS } from '@/shared/seo/rss';
 
-export const revalidate = 600;
-
 interface BlogRssContext {
 	params: Promise<{ slug: string }>;
 }
@@ -62,14 +60,18 @@ export const GET = async (_request: Request, { params }: BlogRssContext) => {
 	if (typeof name !== 'string' || !name.trim()) return invalidFeedResponse('readBlogPublicProfile', blogApiPath);
 
 	const path = buildBlogHomePath(slug);
-	const xml = buildRss(
-		posts.filter((post) => post.visibility === 'PUBLIC'),
-		{
-			title: `${name} | ${SITE_NAME}`,
-			path,
-			description: `${name}의 ${SITE_NAME} 블로그입니다.`,
-			feedPath: `${path}/rss.xml`,
-		},
-	);
-	return new Response(xml, { headers: RSS_HEADERS });
+	try {
+		const xml = buildRss(
+			posts.filter((post) => post.visibility === 'PUBLIC'),
+			{
+				title: `${name} | ${SITE_NAME}`,
+				path,
+				description: `${name}의 ${SITE_NAME} 블로그입니다.`,
+				feedPath: `${path}/rss.xml`,
+			},
+		);
+		return new Response(xml, { headers: RSS_HEADERS });
+	} catch (error) {
+		return unavailableFeed(normalizeApiError(error));
+	}
 };
