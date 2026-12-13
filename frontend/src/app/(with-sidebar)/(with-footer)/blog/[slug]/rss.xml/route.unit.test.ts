@@ -96,12 +96,44 @@ describe('블로그 RSS', () => {
 		]);
 	});
 
-	it('공개 글의 소유 블로그가 누락되어 XML을 만들 수 없으면 503을 반환하고 보고한다', async () => {
+	it.each([
+		{ label: 'owner가 null', fields: { owner: null } },
+		{ label: 'owner가 빈 객체', fields: { owner: {} } },
+		{ label: 'postId 누락', fields: { postId: undefined } },
+		{ label: 'postId가 1&2', fields: { postId: '1&2' } },
+		{ label: 'publishedAt이 invalid', fields: { publishedAt: 'invalid' } },
+	])('공개 글의 $label 상황에서는 503을 반환하고 요청 정보를 보고한다', async ({ fields }) => {
 		const report = vi.spyOn(apiErrorReporter, 'report').mockImplementation(() => undefined);
-		mockApi(() => postsResponse([{ ...publicPost, owner: null }]));
+		mockApi(() => postsResponse([{ ...publicPost, ...fields }]));
 
 		expect((await readRss()).status).toBe(503);
 		expect(report).toHaveBeenCalledTimes(1);
+		const error = normalizeApiError(report.mock.calls[0]?.[0]);
+		expect(getApiRequestDiagnostics(error.cause)).toEqual({
+			method: 'GET',
+			url: 'https://api.rilog.test/v1/blogs/sample/posts',
+		});
+	});
+
+	it('비공개 글의 RSS 필드가 잘못되어도 공개 글을 제공한다', async () => {
+		const report = vi.spyOn(apiErrorReporter, 'report').mockImplementation(() => undefined);
+		const privatePost = {
+			...publicPost,
+			visibility: 'PRIVATE',
+			title: '비공개 글',
+			owner: null,
+			postId: '1&2',
+			publishedAt: 'invalid',
+		};
+		mockApi(() => postsResponse([privatePost, publicPost]));
+
+		const response = await readRss();
+		const xml = await response.text();
+
+		expect(response.status).toBe(200);
+		expect(xml).toContain(toAbsoluteSiteUrl('/@sample_team/posts/42'));
+		expect(xml).not.toContain('비공개 글');
+		expect(report).not.toHaveBeenCalled();
 	});
 
 	it('XML에서 허용하지 않는 문자가 블로그 이름에 있어도 파싱할 수 있는 RSS를 반환한다', async () => {

@@ -1,3 +1,4 @@
+import { buildPostDetailPath } from '@/shared/routes/app-routes';
 import { parseApiUtcDate } from '@/shared/utils/parse-api-utc-date';
 
 import { toAbsoluteSiteUrl } from './site-url';
@@ -41,7 +42,7 @@ export const buildRss = (posts: readonly RssItem[], channel: RssChannel) => {
 
 	const items = posts
 		.map((post) => {
-			const link = toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`);
+			const link = toAbsoluteSiteUrl(buildPostDetailPath(post.owner.slug, String(post.postId)));
 			const pubDate = parseApiUtcDate(post.publishedAt)?.toUTCString() ?? '';
 			const title = escapeXml(post.title ?? '');
 			const nickname = post.author.nickname ?? '';

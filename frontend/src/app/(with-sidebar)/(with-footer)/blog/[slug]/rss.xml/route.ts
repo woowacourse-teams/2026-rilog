@@ -1,4 +1,5 @@
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
+import { selectBlogRssPosts } from '@/features/blog-profile/lib/select-blog-rss-posts';
 import type { NormalizedApiError } from '@/shared/api/api-error';
 import { normalizeApiError } from '@/shared/api/api-error';
 import { readBlogPublicProfile, readPublicBlogPosts } from '@/shared/api/blogs/api';
@@ -52,26 +53,18 @@ export const GET = async (_request: Request, { params }: BlogRssContext) => {
 	if ('error' in postsResult) return unavailableFeed(postsResult.error);
 	if ('error' in profileResult) return unavailableFeed(profileResult.error);
 
-	const posts = postsResult.value?.data?.posts;
+	const posts = selectBlogRssPosts(postsResult.value?.data?.posts);
 	const name = profileResult.value?.data?.name;
 	const blogApiPath = `v1/blogs/${encodeURIComponent(slug)}`;
-	if (!Array.isArray(posts) || posts.some((post) => post?.visibility !== 'PUBLIC' && post?.visibility !== 'PRIVATE'))
-		return invalidFeedResponse('readPublicBlogPosts', `${blogApiPath}/posts`);
+	if (posts === null) return invalidFeedResponse('readPublicBlogPosts', `${blogApiPath}/posts`);
 	if (typeof name !== 'string' || !name.trim()) return invalidFeedResponse('readBlogPublicProfile', blogApiPath);
 
 	const path = buildBlogHomePath(slug);
-	try {
-		const xml = buildRss(
-			posts.filter((post) => post.visibility === 'PUBLIC'),
-			{
-				title: `${name} | ${SITE_NAME}`,
-				path,
-				description: `${name}의 ${SITE_NAME} 블로그입니다.`,
-				feedPath: `${path}/rss.xml`,
-			},
-		);
-		return new Response(xml, { headers: RSS_HEADERS });
-	} catch (error) {
-		return unavailableFeed(normalizeApiError(error));
-	}
+	const xml = buildRss(posts, {
+		title: `${name} | ${SITE_NAME}`,
+		path,
+		description: `${name}의 ${SITE_NAME} 블로그입니다.`,
+		feedPath: `${path}/rss.xml`,
+	});
+	return new Response(xml, { headers: RSS_HEADERS });
 };
