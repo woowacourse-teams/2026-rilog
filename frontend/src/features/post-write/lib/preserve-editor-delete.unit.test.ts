@@ -49,16 +49,31 @@ afterEach(() => {
 });
 
 it.each([
-	['단독 이미지', image],
-	['이미지 행', imageRow],
-] as const)('열린 토글 제목 끝에서 Delete를 누르면 %s보다 먼저 보이는 하위 블록으로 이동한다', (_label, nextBlock) => {
-	setup([{ id: 'toggle', type: 'toggleListItem', content: 'title', children: [child] }, nextBlock]);
+	['열린 토글과 단독 이미지', 'toggleListItem', image, []],
+	['열린 토글과 이미지 행', 'toggleListItem', imageRow, [{ ...child, id: 'second', content: 'second' }]],
+	['열린 토글과 일반 문단', 'toggleListItem', { id: 'after', type: 'paragraph', content: 'after' }, []],
+	['들여쓴 하위가 있는 문단과 단독 이미지', 'paragraph', image, []],
+] as const)('%s 사이에서 Delete를 누르면 제목에 첫 하위를 병합한다', (_label, type, nextBlock, remaining) => {
+	setup([{ id: 'toggle', type, content: 'title', children: [child, ...remaining] }, nextBlock]);
+	const before = editor.document;
 	editor.setTextCursorPosition('toggle', 'end');
 
 	press('Delete');
 
-	expect(editor.getTextCursorPosition().block.id).toBe('child');
-	expect(editor.getBlock('image')).toBeDefined();
+	expect(editor.document).toEqual([
+		{
+			...before[0],
+			content: [{ type: 'text', text: 'titlechild', styles: {} }],
+			children: before[0].children.slice(1),
+		},
+		before[1],
+	]);
+	expect(editor.getBlock('child')).toBeUndefined();
+	expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+	expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+
+	editor.undo();
+	expect(editor.document).toEqual(before);
 });
 
 it('열린 토글 다음 문단에서 Backspace를 누르면 보이는 마지막 자손에 붙인다', () => {

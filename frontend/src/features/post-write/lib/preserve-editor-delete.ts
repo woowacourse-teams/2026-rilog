@@ -81,16 +81,12 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 				return false;
 			}
 
-			const firstChild = childContainer?.node.firstChild;
 			if (
 				!backward &&
 				(adjacent.blockNoteType === 'image' || adjacent.blockNoteType === 'columnList') &&
-				firstChild &&
 				hasVisibleChildren(block, view)
 			) {
-				editor.setTextCursorPosition(getNodeId(firstChild, doc), 'start');
-				tr.scrollIntoView();
-				return true;
+				return false;
 			}
 
 			const mergeAfterToggle = backward && blockNoteType === 'paragraph' && isToggle(adjacent);

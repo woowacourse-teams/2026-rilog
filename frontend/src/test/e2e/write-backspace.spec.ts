@@ -174,6 +174,28 @@ test('닫힌 토글에서 Enter로 만든 블록을 문단으로 변환한 뒤 �
 	expect((await snapshot(editor)).doc[1]).toMatchObject({ type: 'paragraph', content: plain('added') });
 });
 
+test('열린 토글 제목 끝 Delete는 이미지 앞에서 첫 하위를 병합하고 한 번에 되돌린다', async ({ page }) => {
+	const editor = await openDraft(page, [
+		toggle('target', [paragraph('child', 'child'), paragraph('second', 'second')]),
+		image('after'),
+	]);
+	await setOpen(page, true);
+	const before = await select(editor, 6);
+	const [target, nextImage] = before.doc;
+
+	await page.keyboard.press('Delete');
+
+	expect(await snapshot(editor)).toMatchObject({
+		doc: [{ ...target, content: plain('targetchild'), children: target.children.slice(1) }, nextImage],
+		cursor: 'target',
+		offset: 6,
+		selection: 'text',
+		focus: true,
+	});
+	await page.keyboard.press('ControlOrMeta+z');
+	expect((await snapshot(editor)).doc).toEqual(before.doc);
+});
+
 test('열린 토글의 마지막 블록이 이미지면 뒤 문단을 보존하고 이미지만 선택한다', async ({ page }) => {
 	const editor = await openDraft(page, [toggle('target', [image('nested-image')]), paragraph('after', 'after')]);
 	await setOpen(page, true);
