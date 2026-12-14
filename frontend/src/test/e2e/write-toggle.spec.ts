@@ -50,16 +50,20 @@ for (const [level, label] of toggleTypes.slice(0, 2).entries()) {
 		const guide = toggleTitle(page, 'target').getByRole('button', { name: placeholderName });
 		await select(editor, 1, 1, 'child');
 		await page.keyboard.press('Backspace');
+		const before = await snapshot(editor);
+		expect(before).toMatchObject({ cursor: 'child', offset: 0, focus: true });
+		expect(before.doc[0].children).toMatchObject([{ id: 'child', content: [] }]);
 		await page.keyboard.press('Backspace');
-		const emptied = (await snapshot(editor)).doc;
-		expect(emptied[0].children).toEqual([]);
+		const emptied = [{ ...before.doc[0], children: [] }];
+		expect(await snapshot(editor)).toMatchObject({ doc: emptied, cursor: 'target', offset: 5, focus: true });
 		await expect(guide).toBeVisible();
 
 		await page.keyboard.press('ControlOrMeta+z');
+		expect((await snapshot(editor)).doc).toEqual(before.doc);
 		await expect(toggleTitle(page, 'child')).toBeVisible();
 		await expect(guide).toHaveCount(0);
 		await page.keyboard.press('ControlOrMeta+Shift+z');
-		expect((await snapshot(editor)).doc).toEqual(emptied);
+		expect(await snapshot(editor)).toMatchObject({ doc: emptied, cursor: 'target', offset: 5, focus: true });
 		await expect(guide).toBeVisible();
 
 		await select(editor, 5);
@@ -76,6 +80,35 @@ for (const [level, label] of toggleTypes.slice(0, 2).entries()) {
 		await expect(toggleTitle(page, 'target')).toContainText('tit');
 		await expect(guide).toHaveCount(0);
 	});
+}
+
+for (const key of ['Backspace', 'Delete'] as const) {
+	for (const withNext of key === 'Delete' ? [false, true] : [true]) {
+		test(`펼친 토글의 빈 하위에서 ${key}를 눌러도 제목과 다음 블록을 보존한다 (다음 형제 ${withNext})`, async ({
+			page,
+		}) => {
+			const editor = await openDraft(page, [
+				{ id: 'target', type: 'toggleListItem', content: 'title', children: [paragraph('child')] },
+				...(withNext ? [paragraph('next', 'after')] : []),
+			]);
+			await setOpen(page, true);
+			const before = await select(editor, 0, 0, 'child');
+			const guide = toggleTitle(page, 'target').getByRole('button', { name: placeholderName });
+
+			await page.keyboard.press(key);
+
+			expect(await snapshot(editor)).toMatchObject({
+				doc: [{ ...before.doc[0], children: [] }, ...before.doc.slice(1)],
+				cursor: 'target',
+				offset: 5,
+				focus: true,
+			});
+			await expect(guide).toBeVisible();
+			await page.keyboard.press('ControlOrMeta+z');
+			expect((await snapshot(editor)).doc).toEqual(before.doc);
+			await expect(toggleTitle(page, 'child')).toBeVisible();
+		});
+	}
 }
 
 for (const [level, label] of toggleTypes.entries()) {

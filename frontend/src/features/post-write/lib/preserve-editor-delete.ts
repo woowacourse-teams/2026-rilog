@@ -47,6 +47,22 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			const mergeFromAfterClosedToggle =
 				!backward && isToggle(block) && childContainer !== undefined && !hasVisibleChildren(block, view);
 			let boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
+			if (
+				blockNoteType === 'paragraph' &&
+				blockContent.node.content.size === 0 &&
+				!childContainer &&
+				boundary.depth > 1 &&
+				boundary.parent.type.name === 'blockGroup' &&
+				boundary.parent.childCount === 1
+			) {
+				const parent = getBlockInfoFromResolvedPos(doc.resolve(boundary.before(boundary.depth - 1)));
+				if (parent.isBlockContainer && isToggle(parent) && hasVisibleChildren(parent, view)) {
+					tr.delete(boundary.before(), boundary.after());
+					editor.setTextCursorPosition(getNodeId(parent.bnBlock.node, doc), 'end');
+					finishKeyboardEdit(tr);
+					return true;
+				}
+			}
 			if (mergeFromAfterClosedToggle) {
 				// Skip the hidden child group and continue at the next ancestor's sibling.
 				while (!boundary.nodeAfter && boundary.depth > 1) {
