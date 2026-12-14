@@ -1,11 +1,12 @@
 import { devices, expect, test } from '@playwright/test';
 
-import type { Page, Route } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { RELEASE_NOTE_STORAGE_KEY } from '@/features/release-notes/model/release-note-storage';
 import { getLatestReleaseNote, RELEASE_NOTES } from '@/features/release-notes/model/release-notes';
 
-import { AUTH_REFRESH_ROUTE, mockAuthenticatedAccess } from './fixtures/authenticated-access';
+import { AUTH_REFRESH_ROUTE } from './fixtures/authenticated-access';
+import { enableWriteAccess, respond } from './fixtures/write-access';
 import { REQUIRED_E2E_FLOW_TAGS } from './required-flows';
 
 const TEST_IMAGE_BYTES = Buffer.from(
@@ -18,32 +19,6 @@ const IPHONE_13 = {
 	isMobile: devices['iPhone 13'].isMobile,
 	userAgent: devices['iPhone 13'].userAgent,
 	viewport: devices['iPhone 13'].viewport,
-};
-
-const respond = (route: Route, data: unknown) =>
-	route.fulfill({
-		contentType: 'application/json',
-		body: JSON.stringify({ status: 200, message: 'E2E fixture', data }),
-	});
-
-const enableWriteAccess = async (page: Page) => {
-	await page.route('**/v1/**', (route) => route.abort('failed'));
-	await mockAuthenticatedAccess(page);
-	await page.route('**/v1/posts/count', (route) => respond(route, { totalPostsCount: 0 }));
-	await page.route('**/v1/drafts/me?*', (route) =>
-		respond(route, { drafts: [], page: 0, size: 10, numberOfElements: 0, hasNext: false }),
-	);
-	await page.route('**/v1/users/me/cologs/overview', (route) => respond(route, []));
-	await page.route('**/v1/uploads/presigned-url', (route) =>
-		respond(route, {
-			uploadId: 'e2e-upload-id',
-			objectKey: 'rilog/images/originals/e2e-upload.png',
-			uploadUrl: new URL('/e2e-upload', page.url()).href,
-			headers: {},
-			expiresAt: '2026-08-28T00:00:00Z',
-		}),
-	);
-	await page.route('**/e2e-upload', (route) => route.fulfill({ status: 200 }));
 };
 
 const prepareGuestWriteLogin = async (page: Page) => {
