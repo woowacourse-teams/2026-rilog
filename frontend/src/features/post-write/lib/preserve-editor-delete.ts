@@ -8,7 +8,7 @@ import {
 
 import type { BlockInfo } from '@blocknote/core';
 
-import { finishKeyboardEdit, hasVisibleChildren, isToggle, isToggleOpen } from './editor-keyboard';
+import { finishKeyboardEdit, hasVisibleChildren, isToggle } from './editor-keyboard';
 
 export const preserveEditorDelete = createExtension(({ editor }) => {
 	const handleDelete = (backward: boolean) => {
@@ -43,37 +43,24 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			const offset = backward ? 0 : blockContent.node.content.size;
 			if ($from.parentOffset !== offset) return false;
 
-			const boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
-			const adjacentNode = backward ? boundary.nodeBefore : boundary.nodeAfter;
-			if (!adjacentNode) return false;
-			const adjacentPos = backward ? boundary.pos - adjacentNode.nodeSize : boundary.pos;
-			const adjacent = getBlockInfoFromResolvedPos(doc.resolve(adjacentPos));
-
 			const view = editor.prosemirrorView;
-			const [previous, next] = backward ? [adjacent, block] : [block, adjacent];
-			if (
-				previous.isBlockContainer &&
-				next.isBlockContainer &&
-				isToggle(previous) &&
-				isToggle(next) &&
-				previous.blockContent.node.type === next.blockContent.node.type &&
-				previous.blockContent.node.content.size > 0 &&
-				next.blockContent.node.content.size === 0 &&
-				!next.childContainer
-			) {
-				const previousId = getNodeId(previous.bnBlock.node, doc);
-				const nextId = getNodeId(next.bnBlock.node, doc);
-				const ownerDocument = view.dom.ownerDocument;
-				if (
-					!isToggleOpen(view.nodeDOM(previous.blockContent.beforePos), ownerDocument, previousId) &&
-					!isToggleOpen(view.nodeDOM(next.blockContent.beforePos), ownerDocument, nextId)
-				) {
-					// Remove the empty sibling without merging the closed title with its hidden children.
-					tr.delete(next.bnBlock.beforePos, next.bnBlock.afterPos);
-					editor.setTextCursorPosition(previousId, 'end');
-					finishKeyboardEdit(tr);
-					return true;
+			const mergeFromAfterClosedToggle =
+				!backward && isToggle(block) && childContainer !== undefined && !hasVisibleChildren(block, view);
+			let boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
+			if (mergeFromAfterClosedToggle) {
+				// Skip the hidden child group and continue at the next ancestor's sibling.
+				while (!boundary.nodeAfter && boundary.depth > 1) {
+					boundary = doc.resolve(
+						boundary.after(boundary.parent.type.name === 'blockGroup' ? boundary.depth - 1 : boundary.depth),
+					);
 				}
+			}
+			const adjacentNode = backward ? boundary.nodeBefore : boundary.nodeAfter;
+			if (!adjacentNode) return mergeFromAfterClosedToggle;
+			const adjacentPos = backward ? boundary.pos - adjacentNode.nodeSize : boundary.pos;
+			let adjacent = getBlockInfoFromResolvedPos(doc.resolve(adjacentPos));
+			if (mergeFromAfterClosedToggle && !adjacent.isBlockContainer && adjacent.blockNoteType === 'column') {
+				adjacent = getBlockInfoFromResolvedPos(doc.resolve(adjacent.childContainer.beforePos + 1));
 			}
 
 			// Toggle titles and empty formatted blocks keep their first Backspace conversion.
@@ -98,7 +85,10 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 				}
 			}
 
-			if (target.blockNoteType === 'image' || (mergeAfterToggle && target.blockNoteType === 'columnList')) {
+			if (
+				target.blockNoteType === 'image' ||
+				((mergeAfterToggle || mergeFromAfterClosedToggle) && target.blockNoteType === 'columnList')
+			) {
 				if (backward && blockNoteType === 'paragraph' && blockContent.node.content.size === 0 && !childContainer) {
 					tr.delete(bnBlock.beforePos, bnBlock.afterPos);
 					finishKeyboardEdit(tr);
@@ -108,15 +98,23 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 				return true;
 			}
 
-			if (!mergeAfterToggle || !target.isBlockContainer || target.blockContent.node.type.spec.content !== 'inline*') {
-				return false;
+			const source = mergeFromAfterClosedToggle ? adjacent : block;
+			const destination = mergeFromAfterClosedToggle ? block : target;
+			if (
+				(!mergeAfterToggle && !mergeFromAfterClosedToggle) ||
+				!destination.isBlockContainer ||
+				!source.isBlockContainer ||
+				destination.blockContent.node.type.spec.content !== 'inline*' ||
+				source.blockContent.node.type.spec.content !== 'inline*'
+			) {
+				return mergeFromAfterClosedToggle;
 			}
 
 			// Keep the target's child group intact. Promote the source's children at the source's depth.
-			tr.replaceWith(bnBlock.beforePos, bnBlock.afterPos, childContainer?.node.content ?? []);
-			editor.setTextCursorPosition(getNodeId(target.bnBlock.node, doc), 'end');
+			tr.replaceWith(source.bnBlock.beforePos, source.bnBlock.afterPos, source.childContainer?.node.content ?? []);
+			editor.setTextCursorPosition(getNodeId(destination.bnBlock.node, doc), 'end');
 			const cursor = tr.selection.getBookmark();
-			tr.insert(tr.selection.from, blockContent.node.content);
+			tr.insert(tr.selection.from, source.blockContent.node.content);
 			tr.setSelection(cursor.resolve(tr.doc));
 			finishKeyboardEdit(tr);
 			return true;

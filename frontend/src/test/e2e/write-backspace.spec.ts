@@ -431,15 +431,40 @@ for (const key of ['Backspace', 'Delete'] as const) {
 				expect(await storage(sibling.id)).toBeNull();
 				if (key === 'Delete') await select(editor, 6);
 				await page.keyboard.press(key);
+				const converted = key === 'Backspace' ? await snapshot(editor) : undefined;
+				if (converted) {
+					expect(converted).toMatchObject({
+						doc: [initial.doc[0], { id: sibling.id, type: 'paragraph', children: [], content: [] }],
+						cursor: sibling.id,
+						offset: 0,
+						focus: true,
+					});
+					await expect(targetWrapper).toHaveAttribute('data-show-children', 'false');
+					await page.keyboard.press('Backspace');
+				}
 				const removed = await snapshot(editor);
 				expect.soft(removed).toMatchObject({ doc: initial.doc, cursor: 'target', offset: 6, focus: true });
 				expect.soft(await targetWrapper.getAttribute('data-show-children')).toBe('false');
 				expect.soft(await storage('target')).toBe(stored);
 
 				await page.keyboard.press('ControlOrMeta+z');
+				if (converted) {
+					expect(await snapshot(editor)).toMatchObject({
+						doc: converted.doc,
+						cursor: sibling.id,
+						offset: 0,
+						focus: true,
+					});
+					await expect(targetWrapper).toHaveAttribute('data-show-children', 'false');
+					await page.keyboard.press('ControlOrMeta+z');
+				}
 				expect((await snapshot(editor)).doc).toEqual(entered.doc);
 				await expect(siblingWrapper).toHaveAttribute('data-show-children', 'false');
 				await page.keyboard.press('ControlOrMeta+Shift+z');
+				if (converted) {
+					expect((await snapshot(editor)).doc).toEqual(converted.doc);
+					await page.keyboard.press('ControlOrMeta+Shift+z');
+				}
 				expect((await snapshot(editor)).doc).toEqual(removed.doc);
 				expect.soft(await targetWrapper.getAttribute('data-show-children')).toBe('false');
 				expect.soft(await storage('target')).toBe(stored);

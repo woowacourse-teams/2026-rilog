@@ -8,15 +8,16 @@ import { keepImageRowSingleImage } from './keep-image-row-single-image';
 import { POST_WRITE_SCHEMA } from './post-write-schema';
 import { preserveEditorDelete } from './preserve-editor-delete';
 
-type InitialContent = NonNullable<Parameters<typeof BlockNoteEditor.create>[0]>['initialContent'];
+type InitialContent = NonNullable<NonNullable<Parameters<typeof BlockNoteEditor.create>[0]>['initialContent']>;
+type InitialBlock = InitialContent[number];
 
 let editor: PostWriteBlockNoteEditor;
 let cleanupImageRow: () => void;
 const host = document.createElement('div');
 
-function setup(initialContent: InitialContent) {
+function setup(initialContent: InitialContent, open = true) {
 	document.body.append(host);
-	localStorage.setItem('toggle-toggle', 'true');
+	localStorage.setItem('toggle-toggle', String(open));
 	editor = BlockNoteEditor.create({
 		schema: POST_WRITE_SCHEMA,
 		extensions: [preserveEditorDelete()],
@@ -92,4 +93,123 @@ it('열린 토글 다음 문단에서 Backspace를 누르면 보이는 마지막
 
 	expect(editor.getTextCursorPosition().block.id).toBe('last');
 	expect(editor.getBlock('last')?.content).toEqual([{ type: 'text', text: 'lastafter', styles: {} }]);
+});
+
+const closedToggle = {
+	id: 'toggle',
+	type: 'toggleListItem',
+	content: 'title',
+	children: [child],
+} satisfies InitialBlock;
+const after = { id: 'after', type: 'paragraph', content: 'after' } as const;
+
+it('닫힌 토글 뒤 빈 토글에서 Backspace로 문단 변환과 제거를 각각 되돌릴 수 있다', () => {
+	setup([closedToggle, { id: 'empty', type: 'toggleListItem' }], false);
+	const before = editor.document;
+	editor.setTextCursorPosition('empty', 'start');
+
+	press('Backspace');
+	const converted = editor.document;
+	expect(converted).toMatchObject([before[0], { id: 'empty', type: 'paragraph', content: [], children: [] }]);
+	expect(editor.getTextCursorPosition().block.id).toBe('empty');
+	expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(0);
+
+	press('Backspace');
+	expect(editor.document).toEqual([before[0]]);
+	expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+	expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+	editor.undo();
+	expect(editor.document).toEqual(converted);
+	editor.undo();
+	expect(editor.document).toEqual(before);
+});
+
+it.each([
+	['D1 문단', closedToggle, after, 'titleafter'],
+	['D2 빈 문단', closedToggle, { ...after, content: '' }, 'title'],
+	['D3 다른 토글', closedToggle, { ...after, type: 'toggleListItem' }, 'titleafter'],
+	['하위가 있는 다음 문단', closedToggle, { ...after, children: [{ ...child, id: 'promoted' }] }, 'titleafter'],
+	[
+		'접을 수 있는 제목',
+		{ ...closedToggle, type: 'heading', props: { isToggleable: true, level: 2 } },
+		after,
+		'titleafter',
+	],
+] satisfies [string, InitialBlock, InitialBlock, string][])(
+	'닫힌 제목 끝 Delete는 %s을 합치고 하위와 커서를 보존한다',
+	(_label, target, next, merged) => {
+		setup([target, next], false);
+		const before = editor.document;
+		editor.setTextCursorPosition('toggle', 'end');
+
+		press('Delete');
+
+		expect(editor.document).toEqual([
+			{ ...before[0], content: [{ type: 'text', text: merged, styles: {} }] },
+			...before[1].children,
+		]);
+		expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+		expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+		editor.undo();
+		expect(editor.document).toEqual(before);
+	},
+);
+
+it.each([image, imageRow])('D4 닫힌 제목 끝 Delete는 $id의 이미지를 선택한다', (next) => {
+	setup([closedToggle, next], false);
+	const before = editor.document;
+	editor.setTextCursorPosition('toggle', 'end');
+
+	press('Delete');
+
+	expect(editor.document).toEqual(before);
+	expect(editor.getTextCursorPosition().block.id).toBe('image');
+	expect(editor.prosemirrorState.selection).toHaveProperty('node.type.name', 'image');
+});
+
+it.each([
+	['D5 다음 블록 없음', []],
+	['코드 블록', [{ id: 'code', type: 'codeBlock', content: 'code' }]],
+	[
+		'표',
+		[
+			{
+				id: 'table',
+				type: 'table',
+				content: { type: 'tableContent', rows: [{ cells: [['셀']] }], columnWidths: [200] },
+			},
+		],
+	],
+] satisfies [string, InitialContent][])(
+	'닫힌 제목 끝 Delete는 %s 경계에서 문서와 커서를 유지한다',
+	(_label, following) => {
+		setup([closedToggle, ...following], false);
+		const before = editor.document;
+		editor.setTextCursorPosition('toggle', 'end');
+
+		press('Delete');
+
+		expect(editor.document).toEqual(before);
+		expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+		expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+	},
+);
+
+it('닫힌 중첩 제목 끝 Delete는 다음 형제가 없으면 상위의 다음 보이는 블록을 합친다', () => {
+	setup([{ id: 'parent', type: 'paragraph', children: [closedToggle] }, after], false);
+	const before = editor.document;
+	editor.setTextCursorPosition('toggle', 'end');
+
+	press('Delete');
+
+	expect(editor.document).toEqual([
+		{
+			...before[0],
+			children: [{ ...before[0].children[0], content: [{ type: 'text', text: 'titleafter', styles: {} }] }],
+		},
+	]);
+	expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+	expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+	editor.undo();
+	expect(editor.document).toEqual(before);
 });
