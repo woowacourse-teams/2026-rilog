@@ -16,6 +16,16 @@ function toggleTitle(page: Page, id: string) {
 	return page.locator(`.bn-block[data-id="${id}"] > .bn-block-content`);
 }
 
+async function flattenToggleTitle(page: Page) {
+	await page.evaluate(() => {
+		const intermediate = document.querySelector(
+			'.bn-block[data-id="target"] > .bn-block-content > div:has(> .bn-toggle-wrapper)',
+		);
+		if (!intermediate) throw new Error('한글 입력 전 토글 구조를 찾을 수 없습니다.');
+		intermediate.replaceWith(...intermediate.childNodes);
+	});
+}
+
 async function chooseSlashItem(page: Page, label: string, query = '/접을') {
 	await page.keyboard.type(query);
 	await page
@@ -81,6 +91,79 @@ for (const [level, label] of toggleTypes.slice(0, 2).entries()) {
 		await expect(guide).toHaveCount(0);
 	});
 }
+
+for (const [level, label] of toggleTypes.slice(0, 2).entries()) {
+	test(`한글 입력 후 중간 div가 없어진 토글 ${label}은 버튼으로 하위를 숨기고 다시 보여 준다`, async ({ page }) => {
+		await openDraft(page, [
+			{
+				id: 'target',
+				...(level ? { type: 'heading', props: { level: 1, isToggleable: true } } : { type: 'toggleListItem' }),
+				content: '토글 제목',
+				children: [paragraph('child', '첫 하위'), paragraph('next-child', '둘째 하위')],
+			},
+		]);
+		await setOpen(page, true);
+		const title = toggleTitle(page, 'target');
+		const group = page.locator('.bn-block[data-id="target"] > .bn-block-group');
+		const button = title.getByRole('button', { name: '', exact: true });
+		const wrapper = title.locator(':scope > .bn-toggle-wrapper');
+		const measureLayout = () =>
+			title.evaluate((element) => {
+				const titleText = element.querySelector('.bn-inline-content');
+				const childGroup = element.nextElementSibling;
+				const nextChild = childGroup?.children[1];
+				if (!titleText || !childGroup || !nextChild) throw new Error('토글 제목과 하위 문단을 찾을 수 없습니다.');
+				return {
+					titleIndent: titleText.getBoundingClientRect().left - element.getBoundingClientRect().left,
+					childPadding: getComputedStyle(childGroup).paddingBlockStart,
+					childGap: getComputedStyle(nextChild).marginBlockStart,
+				};
+			});
+		await expect(group).toBeVisible();
+		const layout = await measureLayout();
+
+		await flattenToggleTitle(page);
+
+		await expect(wrapper).toHaveAttribute('data-show-children', 'true');
+		await button.click();
+		await expect(wrapper).toHaveAttribute('data-show-children', 'false');
+		await expect(group).toBeHidden();
+
+		await button.click();
+		await expect(wrapper).toHaveAttribute('data-show-children', 'true');
+		await expect(group).toBeVisible();
+		expect(await measureLayout()).toEqual(layout);
+	});
+}
+
+test('한글 입력 후 중간 div가 없어진 빈 접을 수 있는 제목은 제목과 하위 추가 안내의 배치를 유지한다', async ({
+	page,
+}) => {
+	await openDraft(page, [{ id: 'target', type: 'heading', props: { level: 1, isToggleable: true } }]);
+	await setOpen(page, true);
+	const title = toggleTitle(page, 'target');
+	const guide = title.getByRole('button', { name: placeholderName });
+	const button = title.getByRole('button', { name: '', exact: true });
+	const measureLayout = () =>
+		guide.evaluate((element) => {
+			const content = element.closest('.bn-block-content');
+			if (!content) throw new Error('토글 제목을 찾을 수 없습니다.');
+			const { left, top } = element.getBoundingClientRect();
+			const titleRect = content.getBoundingClientRect();
+			const placeholder = getComputedStyle(content, '::after');
+			return { left: left - titleRect.left, top: top - titleRect.top, placeholderColumn: placeholder.gridColumnStart };
+		});
+	await expect(guide).toBeVisible();
+	const layout = await measureLayout();
+	const color = await button.evaluate((element) => getComputedStyle(element).color);
+
+	await flattenToggleTitle(page);
+
+	await expect(title.locator(':scope > .bn-toggle-wrapper')).toHaveCount(1);
+	await expect(guide).toBeVisible();
+	expect(await measureLayout()).toEqual(layout);
+	await expect(button).toHaveCSS('color', color);
+});
 
 for (const key of ['Backspace', 'Delete'] as const) {
 	for (const withNext of key === 'Delete' ? [false, true] : [true]) {

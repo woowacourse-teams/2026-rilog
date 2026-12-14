@@ -244,7 +244,7 @@
 }
 
 :is(.post-detail-body, .post-write-blocknote)
-	.bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper)
+	.bn-block:has(> .bn-block-content > .bn-toggle-wrapper, > .bn-block-content > div > .bn-toggle-wrapper)
 	> .bn-block-group {
 	/* Separate the first child from the title without changing either line height. */
 	padding-block-start: var(--post-toggle-child-start-space);
