@@ -171,6 +171,58 @@ for (const [index, label] of [listLabel, ...headingLabels].entries()) {
 	});
 }
 
+for (const withNext of [false, true]) {
+	test(`블록 메뉴로 열린 토글의 하위를 모두 지우면 제목에 포커스가 돌아온다 (${withNext ? '다음 형제 있음' : '다음 형제 없음'})`, async ({
+		page,
+	}) => {
+		const editor = await openDraft(page, [
+			{
+				id: 'target',
+				...(withNext ? { type: 'heading', props: { level: 1, isToggleable: true } } : { type: 'toggleListItem' }),
+				content: 'title',
+				children: [paragraph('child', 'first'), ...(withNext ? [paragraph('last', 'last')] : [])],
+			},
+			...(withNext ? [paragraph('next', 'after')] : []),
+		]);
+		await setOpen(page, true);
+		const before = await select(editor, 0, 0, 'child');
+		if (withNext) {
+			await editor.evaluate((instance) => {
+				const { anchor } = instance.prosemirrorState.selection;
+				instance.setTextCursorPosition('last', 'end');
+				instance.transact((tr) => {
+					const textSelection = tr.selection.constructor as typeof tr.selection.constructor & {
+						create: (doc: typeof tr.doc, anchor: number, head: number) => typeof tr.selection;
+					};
+					tr.setSelection(textSelection.create(tr.doc, anchor, tr.selection.head));
+				});
+			});
+			expect(await editor.evaluate((instance) => instance.getSelection()?.blocks.map(({ id }) => id))).toEqual([
+				'child',
+				'last',
+			]);
+		}
+		await toggleTitle(page, 'child').hover();
+		await page.getByRole('button', { name: '블록 메뉴 열기' }).click();
+		const remove = page.getByRole('menuitem', { name: '삭제' });
+		await remove.click();
+		await expect(remove).toBeHidden();
+		const [toggle, ...following] = before.doc;
+		await expect
+			.poll(() => snapshot(editor))
+			.toMatchObject({
+				doc: [{ ...toggle, children: [] }, ...following],
+				cursor: 'target',
+				offset: 5,
+				focus: true,
+			});
+		await expect(toggleTitle(page, 'target').getByRole('button', { name: placeholderName })).toBeVisible();
+		await page.keyboard.press('ControlOrMeta+z');
+		expect((await snapshot(editor)).doc).toEqual(before.doc);
+		await expect(toggleTitle(page, 'child')).toBeVisible();
+	});
+}
+
 test('토글 버튼은 하위 블록을 추가하거나 모두 지우면 진하기가 바뀐다', async ({ page }) => {
 	const editor = await openDraft(page, [paragraph('target')]);
 	await select(editor, 0);
