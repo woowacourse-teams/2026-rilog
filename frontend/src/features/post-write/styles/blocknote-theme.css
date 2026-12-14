@@ -65,6 +65,12 @@
 	grid-template-rows: auto auto;
 }
 
+.post-write-blocknote .bn-block-content:has(> div > .bn-toggle-add-block-button) {
+	/* Place the guide where the first child starts, including the heading's bottom space. */
+	--post-heading-padding-override: 0px;
+	row-gap: calc(var(--post-toggle-child-start-space) + var(--post-heading-bottom-space, 0px));
+}
+
 .post-write-blocknote .bn-block-content:has(> div > .bn-toggle-wrapper)::before {
 	grid-area: 1 / 1;
 }

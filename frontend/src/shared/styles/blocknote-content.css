@@ -5,6 +5,7 @@
 	--post-heading-1-line-height: 1.35;
 	--post-heading-2-line-height: 1.5;
 	--post-heading-3-line-height: 1.5;
+	--post-toggle-child-start-space: 0.55rem;
 	--post-paragraph-space: 0.875rem;
 	--post-special-block-space: 1rem;
 	--post-special-block-shared-space: 0.5rem;
@@ -246,7 +247,7 @@
 	.bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper)
 	> .bn-block-group {
 	/* Separate the first child from the title without changing either line height. */
-	padding-block-start: 0.55rem;
+	padding-block-start: var(--post-toggle-child-start-space);
 
 	&
 		> .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph'])
@@ -312,6 +313,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'] {
 	align-items: baseline;
+	padding-bottom: var(--post-heading-padding-override, var(--post-heading-bottom-space));
 	letter-spacing: -0.015em;
 }
 
@@ -320,7 +322,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading']:not([data-level]) {
 	font-size: 2.375rem;
-	padding-bottom: 0.5em;
+	--post-heading-bottom-space: 0.5em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -336,7 +338,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='2'] {
 	font-size: 2rem;
-	padding-bottom: 0.45em;
+	--post-heading-bottom-space: 0.45em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -352,7 +354,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='3'] {
 	font-size: 1.425rem;
-	padding-bottom: 0.35em;
+	--post-heading-bottom-space: 0.35em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -368,7 +370,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='4'] {
 	font-size: var(--text-title-3);
-	padding-bottom: 0.3em;
+	--post-heading-bottom-space: 0.3em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -442,7 +444,7 @@
 	)
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'] {
-	padding-bottom: 0.25em;
+	--post-heading-bottom-space: 0.25em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -457,7 +459,7 @@
 	)
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'] {
-	padding-bottom: 0.3em;
+	--post-heading-bottom-space: 0.3em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)

@@ -562,7 +562,7 @@ for (const [index, label] of [listLabel, ...headingLabels].entries()) {
 			body: JSON.stringify({ caretX: caret.x, placeholderX: placeholder.x, guideX: guide.x }),
 			contentType: 'application/json',
 		});
-		expectNextLine(guide, placeholder);
+		expect(guide.top).toBeGreaterThanOrEqual(placeholder.bottom);
 		await page.keyboard.type('title');
 		await expect(title).toContainText('title');
 		expect(await title.evaluate((element) => getComputedStyle(element, '::after').content)).toBe('none');
@@ -869,3 +869,76 @@ for (const viewport of ['desktop', '390px'] as const) {
 		}
 	});
 }
+
+test('빈 토글 안내가 첫 하위 줄로 바뀔 때 토글과 다음 문단의 위치를 유지한다', async ({ page }, testInfo) => {
+	await page.addInitScript(() => Object.defineProperty(navigator, 'userAgentData', { value: { mobile: false } }));
+
+	for (const width of [1280, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		const editor = await openDraft(
+			page,
+			toggleTypes.flatMap((_, level) => [
+				{
+					id: `toggle-${level}`,
+					...(level ? { type: 'heading', props: { level, isToggleable: true } } : { type: 'toggleListItem' }),
+					content: '토글 제목',
+				},
+				paragraph(`next-${level}`, '다음 문단'),
+			]),
+		);
+		await page.evaluate(() => document.fonts.ready);
+
+		for (const [level, label] of toggleTypes.entries()) {
+			const id = `toggle-${level}`;
+			const title = toggleTitle(page, id);
+			const guide = title.getByRole('button', { name: placeholderName });
+			const block = title.locator('..');
+			const next = toggleTitle(page, `next-${level}`);
+			const measure = async (line = title.locator('.bn-inline-content')) => {
+				const [blockBox, nextBox, lineBox] = await Promise.all([
+					block.boundingBox(),
+					next.boundingBox(),
+					line.boundingBox(),
+				]);
+				if (!blockBox || !nextBox || !lineBox) throw new Error('토글 줄 위치를 측정할 수 없습니다.');
+				return {
+					blockHeight: blockBox.height,
+					nextTop: nextBox.y - blockBox.y,
+					lineTop: lineBox.y - blockBox.y,
+					lineHeight: lineBox.height,
+				};
+			};
+
+			await setOpen(page, false, id);
+			await expect(guide).toHaveCount(0);
+			const closedEmpty = await measure();
+
+			await setOpen(page, true, id);
+			const empty = await measure(guide);
+			await guide.click();
+			await page.keyboard.insertText('첫 하위 문단');
+			const { cursor } = await snapshot(editor);
+			const child = toggleTitle(page, cursor).locator('.bn-inline-content');
+			await expect(child).toHaveText('첫 하위 문단');
+			const populated = await measure(child);
+
+			await setOpen(page, false, id);
+			await expect(guide).toHaveCount(0);
+			await expect(child).toBeHidden();
+			const closedPopulated = await measure();
+			await testInfo.attach(`${width}px ${label} 줄 위치`, {
+				body: JSON.stringify({ empty, populated, closedEmpty, closedPopulated }),
+				contentType: 'application/json',
+			});
+
+			for (const metric of ['blockHeight', 'nextTop', 'lineTop', 'lineHeight'] as const) {
+				expect.soft(Math.abs(empty[metric] - populated[metric]), `${width}px ${label} ${metric}`).toBeLessThan(1);
+			}
+			for (const metric of ['blockHeight', 'nextTop'] as const) {
+				expect
+					.soft(Math.abs(closedEmpty[metric] - closedPopulated[metric]), `${width}px ${label} 닫힘 ${metric}`)
+					.toBeLessThan(1);
+			}
+		}
+	}
+});
