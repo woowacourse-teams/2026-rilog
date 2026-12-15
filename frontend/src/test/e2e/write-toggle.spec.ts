@@ -589,7 +589,7 @@ async function placeholderBox(page: Page, id: string) {
 		});
 		const { node } = await cdp.send('DOM.describeNode', { nodeId });
 		const after = node.pseudoElements?.find((pseudo) => pseudo.pseudoType === 'after');
-		if (!after) throw new Error(`제목 자리 표시가 없습니다: ${id}`);
+		if (!after) throw new Error(`자리 표시가 없습니다 (${id})`);
 		const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: after.backendNodeId });
 		const [x, top, right, , , bottom] = model.content;
 		return { x, top, right, bottom };
@@ -956,7 +956,7 @@ for (const viewport of ['desktop', '390px'] as const) {
 test('빈 토글 안내가 첫 하위 줄로 바뀔 때 토글과 다음 문단의 위치를 유지한다', async ({ page }, testInfo) => {
 	await page.addInitScript(() => Object.defineProperty(navigator, 'userAgentData', { value: { mobile: false } }));
 
-	for (const width of [1280, 390]) {
+	for (const width of [1280, 520, 390, 320]) {
 		await page.setViewportSize({ width, height: 844 });
 		const editor = await openDraft(
 			page,
@@ -964,7 +964,7 @@ test('빈 토글 안내가 첫 하위 줄로 바뀔 때 토글과 다음 문단�
 				{
 					id: `toggle-${level}`,
 					...(level ? { type: 'heading', props: { level, isToggleable: true } } : { type: 'toggleListItem' }),
-					content: '토글 제목',
+					content: '가나다라마바사',
 				},
 				paragraph(`next-${level}`, '다음 문단'),
 			]),
@@ -999,9 +999,14 @@ test('빈 토글 안내가 첫 하위 줄로 바뀔 때 토글과 다음 문단�
 			await setOpen(page, true, id);
 			const empty = await measure(guide);
 			await guide.click();
-			await page.keyboard.insertText('첫 하위 문단');
-			const { cursor } = await snapshot(editor);
+			const { cursor, focus, offset } = await snapshot(editor);
+			expect({ focus, offset }).toEqual({ focus: true, offset: 0 });
 			const child = toggleTitle(page, cursor).locator('.bn-inline-content');
+			const clicked = await measure(child);
+			const placeholder = await placeholderBox(page, cursor);
+			const placeholderHeight = placeholder.bottom - placeholder.top;
+
+			await page.keyboard.insertText('첫 하위 문단');
 			await expect(child).toHaveText('첫 하위 문단');
 			const populated = await measure(child);
 
@@ -1010,10 +1015,18 @@ test('빈 토글 안내가 첫 하위 줄로 바뀔 때 토글과 다음 문단�
 			await expect(child).toBeHidden();
 			const closedPopulated = await measure();
 			await testInfo.attach(`${width}px ${label} 줄 위치`, {
-				body: JSON.stringify({ empty, populated, closedEmpty, closedPopulated }),
+				body: JSON.stringify({ empty, clicked, populated, placeholderHeight, closedEmpty, closedPopulated }),
 				contentType: 'application/json',
 			});
 
+			for (const metric of ['blockHeight', 'nextTop'] as const) {
+				expect
+					.soft(Math.abs(empty[metric] - clicked[metric]), `${width}px ${label} 클릭 직후 ${metric}`)
+					.toBeLessThan(1);
+			}
+			expect
+				.soft(Math.abs(placeholderHeight - populated.lineHeight), `${width}px ${label} 클릭 직후 자리 표시 높이`)
+				.toBeLessThan(1);
 			for (const metric of ['blockHeight', 'nextTop', 'lineTop', 'lineHeight'] as const) {
 				expect.soft(Math.abs(empty[metric] - populated[metric]), `${width}px ${label} ${metric}`).toBeLessThan(1);
 			}

@@ -8,6 +8,17 @@
 	content: '마크다운 단축 문법을 사용할 수 있습니다. /를 입력하면 블록을 선택할 수 있습니다.';
 }
 
+.post-write-blocknote
+	.bn-block:has(> .bn-block-content > .bn-toggle-wrapper, > .bn-block-content > div > .bn-toggle-wrapper)
+	> .bn-block-group
+	> .bn-block-outer
+	> .bn-block
+	> [data-content-type='paragraph']:has(.ProseMirror-trailingBreak:only-child)::after {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .post-write-blocknote {
 	--radius: var(--radius-xl);
 	--card: var(--surface);
@@ -154,7 +165,9 @@
 	line-height: var(--post-body-line-height);
 	font-style: italic;
 	text-align: start;
-	overflow-wrap: anywhere;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .post-write-blocknote :is(.bn-block-content, .bn-block-content > div) > .bn-toggle-add-block-button:hover {
