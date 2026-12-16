@@ -2,10 +2,11 @@
 
 import { useCallback } from 'react';
 
+import type { PostCategory } from '@/domains/post/model/post';
 import { withAnalyticsFailureStage } from '@/features/analytics/model/analytics-event';
 import { appendImageSizeHash } from '@/features/post-write/lib/append-image-size-hash';
 import { buildDraftPublishRequest } from '@/features/post-write/lib/build-draft-publish-request';
-import { buildPostWriteRequest } from '@/features/post-write/lib/build-post-write-request';
+import { buildPostUpdateRequest, buildPostWriteRequest } from '@/features/post-write/lib/build-post-write-request';
 import { mapDraftPublishResponse } from '@/features/post-write/lib/map-draft-publish-response';
 import { mapPostWriteResponse } from '@/features/post-write/lib/map-post-write-response';
 import type { PublishPost } from '@/features/post-write/model/post-publication';
@@ -69,13 +70,13 @@ export function usePublishPostDraft(): PublishPostDraft {
 	);
 }
 
-export function useUpdatePublishedPost(postId: number): PublishPost {
+export function useUpdatePublishedPost(postId: number, initialCategory: PostCategory | null): PublishPost {
 	const { mutateAsync: uploadFile } = useUploadFileMutation();
 	const { mutateAsync: requestUpdate } = useUpdatePostMutation();
 
 	return useCallback<PublishPost>(
 		async (command) => {
-			const request = await buildPostWriteRequest(command, async (file) => {
+			const request = await buildPostUpdateRequest(command, initialCategory, async (file) => {
 				const { objectKey } = await uploadFile({ file, type: 'IMAGE' });
 				return appendImageSizeHash(file, objectKey);
 			});
@@ -86,6 +87,6 @@ export function useUpdatePublishedPost(postId: number): PublishPost {
 				throw toPublicationError(error);
 			}
 		},
-		[postId, requestUpdate, uploadFile],
+		[initialCategory, postId, requestUpdate, uploadFile],
 	);
 }

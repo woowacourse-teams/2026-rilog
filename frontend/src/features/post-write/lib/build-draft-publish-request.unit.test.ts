@@ -63,7 +63,6 @@ describe('buildDraftPublishRequest', () => {
 			slug: 'rilog',
 			title: '게시글 제목',
 			content: [paragraph],
-			category: 'TECH',
 			visibility: 'PUBLIC',
 			thumbnailImageUrl: 'posts/existing.png',
 			chapterId: 12,
@@ -71,13 +70,13 @@ describe('buildDraftPublishRequest', () => {
 		expect(uploadRepresentativeImage).not.toHaveBeenCalled();
 	});
 
-	it('회고 카테고리를 임시저장 발행 API 요청에 보존한다', async () => {
+	it('임시저장 발행 요청에는 카테고리를 보내지 않는다', async () => {
 		const command = createCommand();
 		command.settings.category = 'RETROSPECT';
 
 		const request = await buildDraftPublishRequest(command, vi.fn());
 
-		expect(request.category).toBe('RETROSPECT');
+		expect(request).not.toHaveProperty('category');
 	});
 
 	it('대표 이미지를 제거하면 본문 이미지가 있어도 기본 썸네일을 요청에 사용한다', async () => {

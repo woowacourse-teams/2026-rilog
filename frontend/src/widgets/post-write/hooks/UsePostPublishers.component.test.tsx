@@ -62,7 +62,7 @@ describe('post publishers', () => {
 	it('수정 API 오류에도 publish_request 단계를 부여한다', async () => {
 		const requestError = new TypeError('수정 요청 실패');
 		vi.spyOn(postsApi, 'updatePost').mockRejectedValue(requestError);
-		const { result } = renderHook(() => useUpdatePublishedPost(31), { wrapper: createWrapper() });
+		const { result } = renderHook(() => useUpdatePublishedPost(31, 'TECH'), { wrapper: createWrapper() });
 
 		const error = await result.current(command).catch((cause: unknown) => cause);
 

@@ -228,6 +228,28 @@ describe('analytics events', () => {
 		});
 	});
 
+	it('카테고리가 없는 미분류 글은 category를 UNCATEGORIZED로 전송한다', () => {
+		analytics.postPublishStarted({ ownerType: 'RILOG', category: null, imageSource: 'default' });
+		analytics.postDetailViewed({
+			postId: 5,
+			ownerType: 'RILOG',
+			category: null,
+			entrySource: 'direct',
+			feedPosition: null,
+		});
+
+		expect(captureMock).toHaveBeenNthCalledWith(1, 'post publish started', {
+			owner_type: 'RILOG',
+			category: 'UNCATEGORIZED',
+			image_source: 'default',
+		});
+		expect(captureMock).toHaveBeenNthCalledWith(
+			2,
+			'post detail viewed',
+			expect.objectContaining({ category: 'UNCATEGORIZED' }),
+		);
+	});
+
 	it('기존 비-P0 이벤트는 유지한다', () => {
 		analytics.cologProfileUpdated({ changedFields: ['name'] });
 		expect(captureMock).toHaveBeenNthCalledWith(1, 'colog profile updated', { changed_fields: ['name'] });

@@ -37,6 +37,8 @@ interface PublishSettingsModalProps {
 	isCologOptionsError: boolean;
 	isCologOptionsRefetching: boolean;
 	userSlug: string | null;
+	// 게시글 수정에서만 카테고리를 고른다. 최초 발행 글은 서버가 미분류로 저장한다.
+	isCategoryEditable?: boolean;
 	cologError?: string;
 	publishError?: string;
 	isPublishing: boolean;
@@ -74,6 +76,7 @@ export default function PublishSettingsModal({
 	isCologOptionsError,
 	isCologOptionsRefetching,
 	userSlug,
+	isCategoryEditable = false,
 	cologError,
 	publishError,
 	isPublishing,
@@ -246,31 +249,38 @@ export default function PublishSettingsModal({
 					</section>
 
 					<div className="space-y-8">
-						<Field label="카테고리" controlId="post-category" required>
-							{({ id }) => (
-								<select
-									id={id}
-									value={settings.category}
-									disabled={isModalPending}
-									className="native-select"
-									onChange={(event) => {
-										const selectedCategory = POST_CATEGORY_OPTIONS.find(
-											(option) => option.value === event.currentTarget.value,
-										)?.value;
+						{isCategoryEditable ? (
+							<Field label="카테고리" controlId="post-category" required>
+								{({ id }) => (
+									<select
+										id={id}
+										value={settings.category ?? ''}
+										disabled={isModalPending}
+										className="native-select"
+										onChange={(event) => {
+											const selectedCategory = POST_CATEGORY_OPTIONS.find(
+												(option) => option.value === event.currentTarget.value,
+											)?.value;
 
-										if (selectedCategory !== undefined) {
-											onCategoryChange(selectedCategory);
-										}
-									}}
-								>
-									{POST_CATEGORY_OPTIONS.map(({ value, label }) => (
-										<option key={value} value={value}>
-											{label}
-										</option>
-									))}
-								</select>
-							)}
-						</Field>
+											if (selectedCategory !== undefined) {
+												onCategoryChange(selectedCategory);
+											}
+										}}
+									>
+										{settings.category === null ? (
+											<option value="" disabled>
+												카테고리 선택
+											</option>
+										) : null}
+										{POST_CATEGORY_OPTIONS.map(({ value, label }) => (
+											<option key={value} value={value}>
+												{label}
+											</option>
+										))}
+									</select>
+								)}
+							</Field>
+						) : null}
 
 						<fieldset disabled={isModalPending}>
 							<legend className="text-body-3 font-semibold text-text-primary">

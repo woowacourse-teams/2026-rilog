@@ -16,7 +16,7 @@ interface PostDetailHeaderProps {
 	slug: string;
 	title: string;
 	publishedAt: string;
-	category: PostCategory;
+	category: PostCategory | null;
 	author: User;
 }
 
@@ -53,8 +53,12 @@ export default function PostDetailHeader({
 					/>
 					<span>{author.nickname}</span>
 				</BlogProfileEntryLink>
-				<span aria-hidden="true">·</span>
-				<span>{categoryLabel}</span>
+				{categoryLabel ? (
+					<>
+						<span aria-hidden="true">·</span>
+						<span>{categoryLabel}</span>
+					</>
+				) : null}
 				<span aria-hidden="true">·</span>
 				<time dateTime={toApiUtcISOString(publishedAt)}>{formatPublishedDate(publishedAt)}</time>
 

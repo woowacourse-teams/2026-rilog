@@ -1,3 +1,4 @@
+import { getVisiblePostCategoryLabel } from '@/domains/post/model/post';
 import { SITE_DESCRIPTION, SITE_NAME } from '@/shared/seo/create-social-metadata';
 import { fetchPublicFeedPosts } from '@/shared/seo/fetch-public-feed';
 import { toAbsoluteSiteUrl } from '@/shared/seo/site-url';
@@ -21,15 +22,18 @@ export const GET = async () => {
 		feed_url: toAbsoluteSiteUrl('/feed.json'),
 		description: SITE_DESCRIPTION,
 		language: 'ko-KR',
-		items: posts.map((post) => ({
-			id: toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`),
-			url: toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`),
-			title: post.title,
-			content_text: post.title,
-			date_published: toApiUtcISOString(post.publishedAt),
-			authors: [{ name: post.author.nickname, url: toAbsoluteSiteUrl(`/@${encodeURIComponent(post.author.slug)}`) }],
-			tags: post.category ? [post.category] : [],
-		})),
+		items: posts.map((post) => {
+			const categoryLabel = getVisiblePostCategoryLabel(post.category);
+			return {
+				id: toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`),
+				url: toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`),
+				title: post.title,
+				content_text: post.title,
+				date_published: toApiUtcISOString(post.publishedAt),
+				authors: [{ name: post.author.nickname, url: toAbsoluteSiteUrl(`/@${encodeURIComponent(post.author.slug)}`) }],
+				tags: categoryLabel === null ? [] : [categoryLabel],
+			};
+		}),
 	};
 
 	return new Response(JSON.stringify(feed, null, 2), {

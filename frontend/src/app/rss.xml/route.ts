@@ -1,3 +1,4 @@
+import { getVisiblePostCategoryLabel } from '@/domains/post/model/post';
 import type { PostItemResponse } from '@/shared/api/feeds/types';
 import { SITE_DESCRIPTION, SITE_NAME } from '@/shared/seo/create-social-metadata';
 import { fetchPublicFeedPosts } from '@/shared/seo/fetch-public-feed';
@@ -27,8 +28,9 @@ const buildRss = (posts: PostItemResponse[]) => {
 			const pubDate = parseApiUtcDate(post.publishedAt)?.toUTCString() ?? '';
 			const title = escapeXml(post.title ?? '');
 			const author = escapeXml(post.author.nickname ?? '');
-			const category = post.category ? `<category>${escapeXml(post.category)}</category>` : '';
-			const description = escapeXml(`${author}의 글 · ${post.category ?? ''}`.trim());
+			const categoryLabel = getVisiblePostCategoryLabel(post.category);
+			const category = categoryLabel ? `<category>${escapeXml(categoryLabel)}</category>` : '';
+			const description = categoryLabel ? escapeXml(`${author}의 글 · ${categoryLabel}`) : `${author}의 글`;
 
 			return `  <item>
     <title>${title}</title>

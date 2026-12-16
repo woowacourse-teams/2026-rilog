@@ -36,7 +36,6 @@ export const buildDraftPublishRequest = async (
 		slug: settings.blog.slug,
 		title: document.title,
 		content,
-		category: settings.category,
 		visibility: 'PUBLIC',
 		thumbnailImageUrl,
 		chapterId: settings.chapterId,

@@ -1,5 +1,6 @@
 import { blocksToMarkdown } from '@/domains/post/lib/blocks-to-markdown';
 import { isBlockNoteDocument } from '@/domains/post/lib/validate-blocknote-document';
+import { getVisiblePostCategoryLabel } from '@/domains/post/model/post';
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
 import { isRecord } from '@/shared/api/response-validation';
 import { buildPostDetailPath } from '@/shared/routes/app-routes';
@@ -59,6 +60,7 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 			return new Response('Not Found', { status: 404 });
 		}
 
+		const categoryLabel = getVisiblePostCategoryLabel(data.category);
 		const canonical = toAbsoluteSiteUrl(buildPostDetailPath(data.owner.slug, String(numericId)));
 
 		const frontmatter = [
@@ -67,7 +69,7 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 			`author: ${JSON.stringify(data.author.nickname ?? '')}`,
 			`canonical: ${JSON.stringify(canonical)}`,
 			`publishedAt: ${JSON.stringify(data.publishedAt)}`,
-			`category: ${JSON.stringify(data.category ?? '')}`,
+			...(categoryLabel === null ? [] : [`category: ${JSON.stringify(categoryLabel)}`]),
 			'---',
 			'',
 		].join('\n');

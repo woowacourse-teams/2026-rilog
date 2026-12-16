@@ -22,6 +22,7 @@ interface PostEditorProps {
 	isCologOptionsError: boolean;
 	isCologOptionsRefetching: boolean;
 	userSlug: string | null;
+	isCategoryEditable: boolean;
 	workspace: PostWriteWorkspaceState;
 	uploadFile: UploadPostBodyFile;
 	editorComponent?: ComponentType<PostBodyEditorProps>;
@@ -36,6 +37,7 @@ export default function PostEditor({
 	isCologOptionsError,
 	isCologOptionsRefetching,
 	userSlug,
+	isCategoryEditable,
 	workspace,
 	uploadFile,
 	editorComponent = DynamicBlockNoteEditor,
@@ -90,6 +92,7 @@ export default function PostEditor({
 				isCologOptionsError={isCologOptionsError}
 				isCologOptionsRefetching={isCologOptionsRefetching}
 				userSlug={userSlug}
+				isCategoryEditable={isCategoryEditable}
 				cologError={publication.cologError}
 				publishError={publication.publishError}
 				isPublishing={publication.isPublishing}

@@ -49,4 +49,31 @@ describe('feed.json', () => {
 		expect(feed.items[0].date_published).toBe('2026-09-01T00:00:00.000Z');
 		expect(feed.items[0].content_text).toBe('게시글');
 	});
+
+	it('미분류 게시글은 tags를 비운다', async () => {
+		vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue(
+				Response.json({
+					data: {
+						posts: [
+							{
+								postId: 1,
+								title: '게시글',
+								publishedAt: '2026-09-01T00:00:00',
+								author: { nickname: '작성자', slug: 'writer' },
+								owner: { slug: 'owner' },
+								category: '미분류',
+							},
+						],
+					},
+				}),
+			),
+		);
+
+		const feed = (await (await GET()).json()) as { items: { tags: string[] }[] };
+
+		expect(feed.items[0].tags).toEqual([]);
+	});
 });

@@ -29,13 +29,14 @@ export default function EditPostController({
 	uploadFile,
 	navigate,
 }: EditPostControllerProps) {
-	const updatePost = useUpdatePublishedPost(postId);
+	const updatePost = useUpdatePublishedPost(postId, initialPublicationSettings.category);
 
 	return (
 		<PostWriteWorkspace
 			publishPost={publishPost ?? updatePost}
 			initialDocument={initialDocument}
 			initialPublicationSettings={initialPublicationSettings}
+			isCategoryEditable
 			editorComponent={editorComponent}
 			uploadFile={uploadFile}
 			navigate={navigate}

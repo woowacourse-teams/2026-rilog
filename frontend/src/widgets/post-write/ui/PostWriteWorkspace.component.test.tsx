@@ -532,7 +532,6 @@ describe('NewPostController', () => {
 				slug: 'rilog-team',
 				title: '기존 임시저장 제목',
 				content: blocks,
-				category: 'TECH',
 				visibility: 'PUBLIC',
 				thumbnailImageUrl: '/images/thumbnail-fallback.svg',
 				chapterId: null,
@@ -820,13 +819,11 @@ describe('NewPostController', () => {
 		fireEvent.click(dialog);
 		expect(dialog).toBeInTheDocument();
 
-		await user.selectOptions(screen.getByRole('combobox', { name: '카테고리' }), 'DAILY');
 		const selectedCoLogId = await selectFirstCoLog(user);
 		await user.click(screen.getByRole('button', { name: '취소' }));
 		await waitFor(() => expect(screen.queryByRole('dialog', { name: '게시 설정' })).not.toBeInTheDocument());
 		await user.click(screen.getByRole('button', { name: '발행' }));
 
-		expect(screen.getByRole('combobox', { name: '카테고리' })).toHaveDisplayValue('일상');
 		expect(screen.getByRole('combobox', { name: 'Colog' })).toHaveValue(selectedCoLogId);
 	});
 
@@ -881,6 +878,15 @@ describe('NewPostController', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('최초 발행 설정에는 카테고리 필드를 표시하지 않는다', async () => {
+		const user = userEvent.setup();
+		render(<NewPostController editorComponent={FakeEditor} />);
+		await fillValidPost(user);
+		await user.click(screen.getByRole('button', { name: '발행' }));
+
+		expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
+	});
+
 	it('발행 중 중복 제출과 dismiss를 막고 성공한 상세 URL로 이동한다', async () => {
 		const user = userEvent.setup();
 		const historyBackSpy = vi.spyOn(window.history, 'back');
@@ -895,7 +901,7 @@ describe('NewPostController', () => {
 		await user.click(screen.getAllByRole('button', { name: '발행' }).at(-1)!);
 		expect(postPublishStartedMock).toHaveBeenCalledWith({
 			ownerType: 'COLOG',
-			category: 'TECH',
+			category: null,
 			imageSource: 'default',
 		});
 
@@ -915,7 +921,7 @@ describe('NewPostController', () => {
 		expect(postPublishedMock).toHaveBeenCalledWith(
 			expect.objectContaining({
 				postId: 'post/40',
-				category: 'TECH',
+				category: null,
 				cologId: 20,
 				ownerType: 'COLOG',
 				imageSource: 'default',
@@ -941,7 +947,7 @@ describe('NewPostController', () => {
 		expect(requestPostPublicationMock).toHaveBeenCalledWith(expect.objectContaining({ slug: 'jetproc' }));
 		expect(postPublishStartedMock).toHaveBeenCalledWith({
 			ownerType: 'RILOG',
-			category: 'TECH',
+			category: null,
 			imageSource: 'default',
 		});
 		expect(postPublishedMock).toHaveBeenCalledWith(
@@ -1044,7 +1050,6 @@ describe('NewPostController', () => {
 			slug: 'rilog-team',
 			title: 'BlockNote 도입기',
 			content: [createParagraph('오늘 배운 내용을 기록합니다.')],
-			category: 'TECH',
 			visibility: 'PUBLIC',
 			thumbnailImageUrl: 'posts/cover-object-key.png',
 			chapterId: 12,
@@ -1086,9 +1091,42 @@ describe('NewPostController', () => {
 		expect(updateVariables?.postId).toBe(31);
 		expect(updateVariables?.request.slug).toBe('personal-blog');
 		expect(updateVariables?.request).toMatchObject({
-			category: 'DAILY',
+			categoryChanged: false,
 			thumbnailImageUrl: 'posts/existing-thumbnail.png',
 			chapterId: 12,
+		});
+		expect(updateVariables?.request).not.toHaveProperty('category');
+	});
+
+	it('수정 시 카테고리를 바꾸면 categoryChanged와 함께 새 카테고리를 보낸다', async () => {
+		const user = userEvent.setup();
+		render(
+			<EditPostController
+				postId={31}
+				editorComponent={FakeEditor}
+				initialDocument={{ title: '기존 제목', blocks: [createParagraph('기존 본문')] }}
+				initialPublicationSettings={{
+					category: null,
+					blog: { type: 'RILOG', slug: 'personal-blog' },
+					chapterId: null,
+					representativeImage: null,
+					representativeImageUrl: 'posts/existing-thumbnail.png',
+				}}
+				navigate={vi.fn()}
+			/>,
+		);
+
+		await user.type(screen.getByRole('textbox', { name: '게시글 제목' }), ' 수정');
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		const categorySelect = screen.getByRole('combobox', { name: '카테고리' });
+		expect(categorySelect).toHaveDisplayValue('카테고리 선택');
+		await user.selectOptions(categorySelect, 'RETROSPECT');
+		await user.click(screen.getAllByRole('button', { name: '발행' }).at(-1)!);
+
+		await waitFor(() => expect(requestPostUpdateMock).toHaveBeenCalledOnce());
+		expect(requestPostUpdateMock.mock.calls[0]?.[0].request).toMatchObject({
+			category: 'RETROSPECT',
+			categoryChanged: true,
 		});
 	});
 
