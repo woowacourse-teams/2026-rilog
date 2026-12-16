@@ -1126,6 +1126,7 @@ describe('NewPostController', () => {
 			);
 
 			await user.type(screen.getByRole('textbox', { name: '게시글 제목' }), ' 수정');
+			await user.type(screen.getByRole('textbox', { name: '게시글 내용' }), '편집한 본문');
 			await user.click(screen.getByRole('button', { name: '수정' }));
 			const categorySelect = await screen.findByRole('combobox', { name: '카테고리' });
 			expect(categorySelect).toHaveDisplayValue('카테고리 선택');
@@ -1142,9 +1143,65 @@ describe('NewPostController', () => {
 			expect(requestPostUpdateMock.mock.calls[0]?.[0].request).toMatchObject({
 				categoryChanged: false,
 				title: '기존 제목 수정',
+				content: [createParagraph('편집한 본문')],
 			});
 		},
 	);
+
+	function editController(refreshCategory: () => Promise<'DAILY' | undefined>, category: 'TECH' | 'DAILY' = 'TECH') {
+		return (
+			<EditPostController
+				postId={31}
+				refreshCategory={refreshCategory}
+				editorComponent={FakeEditor}
+				initialDocument={{ title: '기존 제목', blocks: [createParagraph('기존 본문')] }}
+				initialPublicationSettings={{
+					category,
+					blog: { type: 'RILOG', slug: 'personal-blog' },
+					chapterId: null,
+					representativeImage: null,
+					representativeImageUrl: null,
+				}}
+				navigate={vi.fn()}
+			/>
+		);
+	}
+
+	it('재조회에 실패하면 직전에 확인한 분류를 표시하고 변경 없이 저장한다', async () => {
+		const user = userEvent.setup();
+		render(editController(vi.fn().mockResolvedValueOnce('DAILY').mockResolvedValueOnce(undefined)));
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		await user.click(await screen.findByRole('button', { name: '취소' }));
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		expect(await screen.findByRole('combobox', { name: '카테고리' })).toHaveValue('DAILY');
+		await user.click(screen.getByRole('button', { name: '발행' }));
+		await waitFor(() => expect(requestPostUpdateMock).toHaveBeenCalledOnce());
+		expect(requestPostUpdateMock.mock.calls[0][0].request).toMatchObject({ categoryChanged: false });
+	});
+
+	it('수정 설정을 열고 선택한 카테고리는 상세 응답이 갱신돼도 유지한다', async () => {
+		const user = userEvent.setup();
+		const refresh = vi.fn().mockResolvedValue('DAILY');
+		const { rerender } = render(editController(refresh));
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		await user.selectOptions(await screen.findByRole('combobox', { name: '카테고리' }), 'RETROSPECT');
+		rerender(editController(refresh, 'DAILY'));
+		expect(screen.getByRole('combobox', { name: '카테고리' })).toHaveValue('RETROSPECT');
+	});
+
+	it('재조회 중 편집기를 닫으면 설정 열림 이벤트를 보내지 않는다', async () => {
+		const user = userEvent.setup();
+		const pending = Promise.withResolvers<'DAILY'>();
+		const { unmount } = render(editController(() => pending.promise));
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		unmount();
+		await act(async () => {
+			pending.resolve('DAILY');
+			await pending.promise;
+		});
+		expect(postPublishSettingsOpenedMock).not.toHaveBeenCalled();
+	});
+
 	it('수정 시 카테고리를 바꾸면 categoryChanged와 함께 새 카테고리를 보낸다', async () => {
 		const user = userEvent.setup();
 		render(

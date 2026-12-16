@@ -11,24 +11,30 @@ interface EditPostActionsProps {
 
 export default function EditPostActions({ editor, prepareSettings }: EditPostActionsProps) {
 	const [isRefreshing, setIsRefreshing] = useState(false);
-	const latestEditor = useRef(editor);
+	const latestEditor = useRef<PostWriteEditorContext | null>(editor);
 	useLayoutEffect(() => {
 		latestEditor.current = editor;
+		return () => {
+			latestEditor.current = null;
+		};
 	}, [editor]);
 
 	const handleOpen = () => {
 		setIsRefreshing(true);
 		void prepareSettings()
 			.then(
-				(category) => latestEditor.current.openPublishSettings(category),
-				() => latestEditor.current.openPublishSettings(),
+				(category) => latestEditor.current?.openPublishSettings(category),
+				() => latestEditor.current?.openPublishSettings(),
 			)
-			.finally(() => setIsRefreshing(false));
+			.finally(() => {
+				if (latestEditor.current) setIsRefreshing(false);
+			});
 	};
 	return (
 		<WritePublishActionBar
-			isPublishReady={editor.isEditorReady && !editor.isMediaImporting && !isRefreshing}
-			publishLabel="수정"
+			isPublishReady={editor.isEditorReady && !editor.isMediaImporting}
+			isPending={isRefreshing}
+			publishLabel={isRefreshing ? '분류 확인 중' : '수정'}
 			onPublish={handleOpen}
 		/>
 	);
