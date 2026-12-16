@@ -51,6 +51,7 @@ export default function EditPostLoader({ slug, postId }: EditPostLoaderProps) {
 				postId={postId}
 				refreshCategory={async () => {
 					const result = await initialDataQuery.refetch();
+					if (result.isError || result.error) return undefined;
 					return result.data?.settings.category;
 				}}
 				initialDocument={initialDataQuery.data.document}
