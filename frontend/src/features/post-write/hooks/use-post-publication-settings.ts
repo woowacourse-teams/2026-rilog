@@ -58,7 +58,7 @@ export function usePostPublicationSettings({ initialSettings, userSlug }: UsePos
 		[revokeSelectedImageUrl],
 	);
 
-	const handleCategoryChange = useCallback((category: PostCategory) => {
+	const handleCategoryChange = useCallback((category: PostCategory | null) => {
 		setSettings((currentSettings) => ({ ...currentSettings, category }));
 	}, []);
 

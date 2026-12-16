@@ -522,6 +522,8 @@ describe('NewPostController', () => {
 		);
 
 		await user.click(screen.getByRole('button', { name: '발행' }));
+		expect(screen.getByText(/발행 후 AI가 카테고리를/)).toBeInTheDocument();
+		expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
 		await selectFirstCoLog(user);
 		await user.click(screen.getAllByRole('button', { name: '발행' }).at(-1)!);
 
@@ -878,12 +880,15 @@ describe('NewPostController', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('최초 발행 설정에는 카테고리 필드를 표시하지 않는다', async () => {
+	it('최초 발행 설정에는 자동 분류 안내만 표시한다', async () => {
 		const user = userEvent.setup();
 		render(<NewPostController editorComponent={FakeEditor} />);
 		await fillValidPost(user);
 		await user.click(screen.getByRole('button', { name: '발행' }));
 
+		expect(
+			screen.getByText('발행 후 AI가 카테고리를 자동으로 분류해요. 글 수정에서 직접 변경할 수 있어요.'),
+		).toBeInTheDocument();
 		expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
 	});
 
@@ -1098,6 +1103,48 @@ describe('NewPostController', () => {
 		expect(updateVariables?.request).not.toHaveProperty('category');
 	});
 
+	it.each([null, 'DAILY'] as const)(
+		'미분류 글의 설정을 다시 열면 최신 분류 %s를 반영하고 선택 없이 저장한다',
+		async (category) => {
+			const user = userEvent.setup();
+			const refreshCategory = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(category);
+			render(
+				<EditPostController
+					postId={31}
+					refreshCategory={refreshCategory}
+					editorComponent={FakeEditor}
+					initialDocument={{ title: '기존 제목', blocks: [createParagraph('기존 본문')] }}
+					initialPublicationSettings={{
+						category: null,
+						blog: { type: 'RILOG', slug: 'personal-blog' },
+						chapterId: null,
+						representativeImage: null,
+						representativeImageUrl: 'posts/existing-thumbnail.png',
+					}}
+					navigate={vi.fn()}
+				/>,
+			);
+
+			await user.type(screen.getByRole('textbox', { name: '게시글 제목' }), ' 수정');
+			await user.click(screen.getByRole('button', { name: '수정' }));
+			const categorySelect = await screen.findByRole('combobox', { name: '카테고리' });
+			expect(categorySelect).toHaveDisplayValue('카테고리 선택');
+
+			expect(screen.getByText('카테고리')).not.toHaveTextContent('*');
+			expect(screen.queryByText(/발행 후 AI/)).not.toBeInTheDocument();
+			await user.click(screen.getByRole('button', { name: '취소' }));
+			await user.click(screen.getByRole('button', { name: '수정' }));
+			const reopened = await screen.findByRole('combobox', { name: '카테고리' });
+			expect(reopened).toHaveDisplayValue(category ? '일상' : '카테고리 선택');
+			expect(reopened).toHaveProperty('required', category !== null);
+			await user.click(screen.getAllByRole('button', { name: '발행' }).at(-1)!);
+			await waitFor(() => expect(requestPostUpdateMock).toHaveBeenCalledOnce());
+			expect(requestPostUpdateMock.mock.calls[0]?.[0].request).toMatchObject({
+				categoryChanged: false,
+				title: '기존 제목 수정',
+			});
+		},
+	);
 	it('수정 시 카테고리를 바꾸면 categoryChanged와 함께 새 카테고리를 보낸다', async () => {
 		const user = userEvent.setup();
 		render(

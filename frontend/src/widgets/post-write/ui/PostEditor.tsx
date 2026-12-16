@@ -93,6 +93,7 @@ export default function PostEditor({
 				isCologOptionsRefetching={isCologOptionsRefetching}
 				userSlug={userSlug}
 				isCategoryEditable={isCategoryEditable}
+				isCategoryRequired={publication.isCategoryRequired}
 				cologError={publication.cologError}
 				publishError={publication.publishError}
 				isPublishing={publication.isPublishing}

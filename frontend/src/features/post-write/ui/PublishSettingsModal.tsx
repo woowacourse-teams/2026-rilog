@@ -39,6 +39,7 @@ interface PublishSettingsModalProps {
 	userSlug: string | null;
 	// 게시글 수정에서만 카테고리를 고른다. 최초 발행 글은 서버가 미분류로 저장한다.
 	isCategoryEditable?: boolean;
+	isCategoryRequired?: boolean;
 	cologError?: string;
 	publishError?: string;
 	isPublishing: boolean;
@@ -77,6 +78,7 @@ export default function PublishSettingsModal({
 	isCologOptionsRefetching,
 	userSlug,
 	isCategoryEditable = false,
+	isCategoryRequired = false,
 	cologError,
 	publishError,
 	isPublishing,
@@ -250,10 +252,11 @@ export default function PublishSettingsModal({
 
 					<div className="space-y-8">
 						{isCategoryEditable ? (
-							<Field label="카테고리" controlId="post-category" required>
+							<Field label="카테고리" controlId="post-category" required={isCategoryRequired}>
 								{({ id }) => (
 									<select
 										id={id}
+										required={isCategoryRequired}
 										value={settings.category ?? ''}
 										disabled={isModalPending}
 										className="native-select"
@@ -280,8 +283,15 @@ export default function PublishSettingsModal({
 									</select>
 								)}
 							</Field>
-						) : null}
-
+						) : (
+							<section>
+								<h3 className="text-body-3 font-semibold text-text-primary">카테고리</h3>
+								<p className="mt-3 flex min-h-10 items-center gap-1 rounded-lg border border-border-default px-2 py-2 text-label-2 [overflow-wrap:anywhere] break-keep text-text-secondary">
+									<span aria-hidden="true">🔒</span>
+									발행 후 AI가 카테고리를 자동으로 분류해요. 글 수정에서 직접 변경할 수 있어요.
+								</p>
+							</section>
+						)}
 						<fieldset disabled={isModalPending}>
 							<legend className="text-body-3 font-semibold text-text-primary">
 								발행 위치

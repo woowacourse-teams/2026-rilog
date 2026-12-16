@@ -20,7 +20,7 @@ export default function WritePublishActionBar({
 			<div className="relative mx-auto h-16 w-full max-w-2xl">
 				<div className="flex h-16 items-center justify-end gap-4 px-4 min-[512px]:px-0 min-[100rem]:absolute min-[100rem]:left-[calc(100%+4rem)] min-[100rem]:w-max">
 					{secondaryActions}
-					<Button className="min-w-btn-wide" disabled={!isPublishReady} onClick={onPublish}>
+					<Button className="min-w-btn-wide" disabled={!isPublishReady} onClick={() => onPublish()}>
 						{publishLabel}
 					</Button>
 				</div>

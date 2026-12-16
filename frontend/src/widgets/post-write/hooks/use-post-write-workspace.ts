@@ -137,13 +137,15 @@ export function usePostWriteWorkspace({
 		},
 	});
 
-	const handleOpenPublishSettings = () => {
+	const handleOpenPublishSettings = (category?: PublicationSettings['category']) => {
 		const document = preparePostDocument();
 		if (document === null) {
 			analytics.postPublishValidationFailed({ invalidFields: ['title', 'body'] });
 			return;
 		}
 
+		if (initialPublicationSettings)
+			handleCategoryChange(category === undefined ? initialPublicationSettings.category : category);
 		openPublication(document);
 		analytics.postPublishSettingsOpened();
 	};
@@ -180,6 +182,7 @@ export function usePostWriteWorkspace({
 		},
 		publication: {
 			settings,
+			isCategoryRequired: initialPublicationSettings?.category != null,
 			representativeImagePreviewUrl,
 			document: publicationDocument,
 			isModalOpen: isPublishModalOpen,
