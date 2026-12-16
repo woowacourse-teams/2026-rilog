@@ -9,7 +9,7 @@ import kr.rilog.domain.blog.repository.BlogMemberRepository;
 import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
 import kr.rilog.domain.comment.repository.CommentAnchorSelectionRepository;
-import kr.rilog.domain.post.analysis.PostAnalysisJobs;
+import kr.rilog.domain.post.analysis.PostAnalysisJobService;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.PostStatus;
 import kr.rilog.domain.post.exception.PostException;
@@ -86,7 +86,7 @@ class PostCommandServiceTagAssetsLifecycleTest {
     private PostCommandService postCommandService;
 
     @Mock
-    private PostAnalysisJobs analysisJobs;
+    private PostAnalysisJobService postAnalysisJobService;
 
     @BeforeEach
     void setUp() {
@@ -100,7 +100,7 @@ class PostCommandServiceTagAssetsLifecycleTest {
                 commentAnchorSelectionRepository,
                 viewCountRepository,
                 eventPublisher,
-                analysisJobs
+                postAnalysisJobService
         );
     }
 

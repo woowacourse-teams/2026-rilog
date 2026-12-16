@@ -14,7 +14,7 @@ import kr.rilog.domain.blog.service.dto.command.CologMemberInviteCommand;
 import kr.rilog.domain.blog.service.dto.command.CologMemberUpdateCommand;
 import kr.rilog.domain.blog.service.dto.result.CologCreateResult;
 import kr.rilog.domain.blog.service.dto.result.CologMemberInviteResult;
-import kr.rilog.domain.post.analysis.PostAnalysisJobs;
+import kr.rilog.domain.post.analysis.PostAnalysisJobService;
 import kr.rilog.domain.post.event.PostCountChangedEvent;
 import kr.rilog.domain.post.repository.PostRepository;
 import kr.rilog.domain.upload.service.TagAssetsPublisher;
@@ -50,7 +50,7 @@ public class CologCommandService {
     private final TagAssetsPublisher tagAssetsPublisher;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
-    private final PostAnalysisJobs analysisJobs;
+    private final PostAnalysisJobService postAnalysisJobService;
 
     public CologCreateResult create(Long ownerId, CologCreateCommand command) {
         User owner = getUser(ownerId);
@@ -135,7 +135,7 @@ public class CologCommandService {
         colog.delete();
         blogMemberRepository.softDeleteAllByBlogId(colog.getId(), deletedAt);
         postRepository.softDeleteAllByCologId(colog.getId(), deletedAt);
-        analysisJobs.onCologDeleted(colog.getId());
+        postAnalysisJobService.onCologDeleted(colog.getId());
         eventPublisher.publishEvent(new PostCountChangedEvent());
     }
 

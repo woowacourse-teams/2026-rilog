@@ -49,13 +49,15 @@ class PostTest {
     private static final LocalDateTime BASE_DRAFT_SAVED_AT = LocalDateTime.of(2026, 8, 25, 12, 0);
 
     @Test
-    @DisplayName("발행 시 자동 분류를 시작하면 요청한 카테고리를 미분류로 초기화한다.")
+    @DisplayName("일반 게시글을 처음 발행하면 요청한 카테고리와 관계없이 미분류로 자동 분류를 시작한다.")
     void initializesAutomaticPostWithUncategorized() {
         // given
-        Post post = publicPublishedRilogPost();
+        User writer = createUser(1L);
+        Blog rilog = createRilog(writer);
+        PostDetail detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), DAILY, PRIVATE, null);
 
         // when
-        post.startAutomaticClassification();
+        Post post = Post.createStandard(rilog, writer, detail, null);
 
         // then
         assertThat(post.getCategory()).isEqualTo(Category.UNCATEGORIZED);
@@ -66,8 +68,10 @@ class PostTest {
     @DisplayName("이전 편집기가 미분류 값을 되돌려 보내도 자동 분류 출처를 보존한다.")
     void keepsAutomaticSourceOnEchoedUncategorized() {
         // given
-        Post post = publicPublishedRilogPost();
-        post.startAutomaticClassification();
+        User writer = createUser(1L);
+        Blog rilog = createRilog(writer);
+        PostDetail detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), DAILY, PRIVATE, null);
+        Post post = Post.createStandard(rilog, writer, detail, null);
         PostDetail edit = new PostDetail("본문 수정", post.getContent().getContent(), Category.UNCATEGORIZED,
                 PRIVATE, null);
 
@@ -83,8 +87,10 @@ class PostTest {
     @DisplayName("작성자가 명시적으로 카테고리를 변경하면 수동 분류로 전환한다.")
     void recordsExplicitCategoryChoice() {
         // given
-        Post post = publicPublishedRilogPost();
-        post.startAutomaticClassification();
+        User writer = createUser(1L);
+        Blog rilog = createRilog(writer);
+        PostDetail detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), DAILY, PRIVATE, null);
+        Post post = Post.createStandard(rilog, writer, detail, null);
         PostDetail edit = new PostDetail("분류 수정", post.getContent().getContent(), DAILY, PRIVATE, null);
 
         // when
@@ -99,8 +105,10 @@ class PostTest {
     @DisplayName("카테고리를 바꾸지 않은 편집 요청은 오래된 요청값으로 현재 카테고리를 덮어쓰지 않는다.")
     void ignoresStaleCategoryWhenExplicitlyUnchanged() {
         // given
-        Post post = publicPublishedRilogPost();
-        post.startAutomaticClassification();
+        User writer = createUser(1L);
+        Blog rilog = createRilog(writer);
+        PostDetail detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), DAILY, PRIVATE, null);
+        Post post = Post.createStandard(rilog, writer, detail, null);
         PostDetail edit = new PostDetail("본문 수정", post.getContent().getContent(), DAILY, PRIVATE, null);
 
         // when
@@ -112,7 +120,7 @@ class PostTest {
     }
 
     @Test
-    @DisplayName("개인 블로그 게시글을 최초 발행하면 입력한 상세 정보와 발행 상태를 가진다.")
+    @DisplayName("지정 카테고리로 개인 블로그 글을 생성하면 입력한 상세 정보와 발행 상태를 가진다.")
     void createRilogPostAppliesDetailAndPublishedState() {
         // given
         User writer = createUser(1L);
@@ -220,7 +228,7 @@ class PostTest {
     }
 
     @Test
-    @DisplayName("초안을 발행하면 입력한 게시글 정보와 발행 상태가 반영된다.")
+    @DisplayName("초안을 발행하면 입력한 게시글 정보와 미분류 자동 분류 상태를 저장한다.")
     void publishDraftChangesDetailAndPublishedState() {
         // given
         User writer = createUser(1L);
@@ -232,15 +240,13 @@ class PostTest {
         draft.publish(rilog, rilog, command.toDetail());
 
         // then
-        PostDetail publishedDetail = new PostDetail(
-                draft.getTitle(),
-                draft.getContent().getContent(),
-                draft.getCategory(),
-                draft.getVisibility(),
-                draft.getThumbnailImageUrl()
-        );
+        PostDetail expected = new PostDetail(command.title(), command.content(), Category.UNCATEGORIZED,
+                command.visibility(), command.thumbnailImageUrl());
+        PostDetail publishedDetail = new PostDetail(draft.getTitle(), draft.getContent().getContent(),
+                draft.getCategory(), draft.getVisibility(), draft.getThumbnailImageUrl());
         assertSoftly(softly -> {
-            softly.assertThat(publishedDetail).isEqualTo(command.toDetail());
+            softly.assertThat(publishedDetail).isEqualTo(expected);
+            softly.assertThat(draft.getCategorySource()).isEqualTo(CategorySource.AUTO);
             softly.assertThat(draft.getStatus()).isEqualTo(PUBLISHED);
             softly.assertThat(draft.getPublishedAt()).isAfter(BASE_DRAFT_SAVED_AT);
         });

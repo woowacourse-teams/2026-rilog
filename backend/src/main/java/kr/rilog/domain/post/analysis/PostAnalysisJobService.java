@@ -15,13 +15,13 @@ import java.time.LocalDateTime;
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 @RequiredArgsConstructor
-public class PostAnalysisJobs {
+public class PostAnalysisJobService {
 
     private static final int ANALYSIS_VERSION = 1;
     private static final Duration EDIT_DELAY = Duration.ofSeconds(60);
 
-    private final PostAnalysisJobRepository jobs;
-    private final PostAnalysisRepository results;
+    private final PostAnalysisJobRepository postAnalysisJobRepository;
+    private final PostAnalysisRepository postAnalysisRepository;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -38,7 +38,7 @@ public class PostAnalysisJobs {
             }
             return;
         }
-        var existing = jobs.findForUpdateByPostId(post.getId());
+        var existing = postAnalysisJobRepository.findForUpdateByPostId(post.getId());
         PostAnalysisInput input = PostAnalysisInput.from(post.getContent());
         if (existing.isEmpty() && previouslyEligible && input.equals(PostAnalysisInput.from(previousContent))) {
             return;
@@ -48,11 +48,11 @@ public class PostAnalysisJobs {
     }
 
     public void onDeleted(Post post) {
-        jobs.findForUpdateByPostId(post.getId()).ifPresent(PostAnalysisJob::cancel);
+        postAnalysisJobRepository.findForUpdateByPostId(post.getId()).ifPresent(PostAnalysisJob::cancel);
     }
 
     public void onCologDeleted(Long cologId) {
-        jobs.cancelDeletedCologPosts(cologId);
+        postAnalysisJobRepository.cancelDeletedCologPosts(cologId);
     }
 
     private void schedule(PostAnalysisJob job, PostAnalysisInput input, Duration delay) {
@@ -64,7 +64,7 @@ public class PostAnalysisJobs {
         PostAnalysisStatus status = nextStatus(job.getPostId(), hash, input.text().isBlank());
         LocalDateTime nextRunAt = status == PostAnalysisStatus.PENDING ? LocalDateTime.now(clock).plus(delay) : null;
         job.replaceInput(hash, ANALYSIS_VERSION, status, nextRunAt);
-        PostAnalysisJob saved = jobs.save(job);
+        PostAnalysisJob saved = postAnalysisJobRepository.save(job);
         if (status == PostAnalysisStatus.PENDING && delay.isZero()) {
             events.publishEvent(new PostAnalysisRequestedEvent(saved.getId()));
         }
@@ -74,7 +74,7 @@ public class PostAnalysisJobs {
         if (emptyInput) {
             return PostAnalysisStatus.SKIPPED;
         }
-        if (results.existsByPostIdAndContentHashAndAnalysisVersion(postId, hash, ANALYSIS_VERSION)) {
+        if (postAnalysisRepository.existsByPostIdAndContentHashAndAnalysisVersion(postId, hash, ANALYSIS_VERSION)) {
             return PostAnalysisStatus.COMPLETED;
         }
         return PostAnalysisStatus.PENDING;

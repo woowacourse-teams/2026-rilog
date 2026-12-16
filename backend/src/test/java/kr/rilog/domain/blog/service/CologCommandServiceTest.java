@@ -15,7 +15,7 @@ import kr.rilog.domain.blog.service.dto.command.CologMemberInviteCommand;
 import kr.rilog.domain.blog.service.dto.command.CologMemberUpdateCommand;
 import kr.rilog.domain.blog.service.dto.result.CologCreateResult;
 import kr.rilog.domain.blog.service.dto.result.CologMemberInviteResult;
-import kr.rilog.domain.post.analysis.PostAnalysisJobs;
+import kr.rilog.domain.post.analysis.PostAnalysisJobService;
 import kr.rilog.domain.post.repository.PostRepository;
 import kr.rilog.domain.upload.domain.vo.TagAssets;
 import kr.rilog.domain.upload.service.TagAssetsPublisher;
@@ -79,7 +79,7 @@ class CologCommandServiceTest {
     private CologCommandService cologCommandService;
 
     @Mock
-    private PostAnalysisJobs analysisJobs;
+    private PostAnalysisJobService postAnalysisJobService;
 
     @BeforeEach
     void setUp() {
@@ -91,7 +91,7 @@ class CologCommandServiceTest {
                 tagAssetsPublisher,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 eventPublisher,
-                analysisJobs
+                postAnalysisJobService
         );
     }
 

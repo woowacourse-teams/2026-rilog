@@ -140,25 +140,18 @@ public class Post extends BaseEntity {
                 .build();
     }
 
-    public static Post create( // THINK Mapper ... ?
-                               Blog rilog,
-                               User owner,
-                               PostDetail detail,
-                               Chapter chapter
-    ) {
-        return Post.builder()
-                .colog(null)
-                .rilog(rilog)
-                .user(owner)
-                .chapter(chapter)
-                .title(detail.title())
-                .content(PostContent.from(detail.content()))
-                .category(detail.category())
-                .visibility(detail.visibility())
-                .thumbnailImageUrl(detail.thumbnailUrl())
-                .publishedAt(LocalDateTime.now())
-                .status(PUBLISHED)
-                .build();
+    public static Post create(Blog rilog, User owner, PostDetail detail, Chapter chapter) {
+        return create(null, rilog, owner, detail, chapter);
+    }
+
+    public static Post createStandard(Blog rilog, User owner, PostDetail detail, Chapter chapter) {
+        return createStandard(null, rilog, owner, detail, chapter);
+    }
+
+    public static Post createStandard(Blog colog, Blog rilog, User owner, PostDetail detail, Chapter chapter) {
+        Post post = create(colog, rilog, owner, detail, chapter);
+        post.startAutomaticClassification();
+        return post;
     }
 
     public static Post createImportedToRilog(Blog rilog, User writer, PostDetail detail, LocalDateTime publishedAt) {
@@ -241,7 +234,7 @@ public class Post extends BaseEntity {
                 .build();
     }
 
-    public void startAutomaticClassification() {
+    private void startAutomaticClassification() {
         category = Category.UNCATEGORIZED;
         categorySource = CategorySource.AUTO;
     }
@@ -285,12 +278,12 @@ public class Post extends BaseEntity {
         validateIsDraft();
         this.rilog = rilog;
         this.colog = targetBlog.isColog() ? targetBlog : null;
-        this.category = detail.category();
         this.visibility = detail.visibility();
         this.title = detail.title();
         this.content = PostContent.from(detail.content());
         this.thumbnailImageUrl = detail.thumbnailUrl();
         this.chapter = chapter;
+        startAutomaticClassification();
         this.status = PUBLISHED;
         this.publishedAt = LocalDateTime.now();
     }

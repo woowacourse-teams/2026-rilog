@@ -10,7 +10,7 @@ import kr.rilog.domain.blog.exception.BlogException;
 import kr.rilog.domain.blog.repository.BlogMemberRepository;
 import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
-import kr.rilog.domain.post.analysis.PostAnalysisJobs;
+import kr.rilog.domain.post.analysis.PostAnalysisJobService;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.Category;
 import kr.rilog.domain.post.entity.enums.PostStatus;
@@ -96,7 +96,7 @@ class DraftCommandServiceTest {
     private DraftCommandService draftCommandService;
 
     @Mock
-    private PostAnalysisJobs analysisJobs;
+    private PostAnalysisJobService postAnalysisJobService;
 
     @BeforeEach
     void setUp() {
@@ -109,7 +109,7 @@ class DraftCommandServiceTest {
                 tagAssetsPublisher,
                 viewCountRepository,
                 eventPublisher,
-                analysisJobs
+                postAnalysisJobService
         );
     }
 

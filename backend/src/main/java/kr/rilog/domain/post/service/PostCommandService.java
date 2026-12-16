@@ -11,7 +11,7 @@ import kr.rilog.domain.chapter.exception.ChapterException;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
 import kr.rilog.domain.comment.entity.vo.CommentAnchorSelections;
 import kr.rilog.domain.comment.repository.CommentAnchorSelectionRepository;
-import kr.rilog.domain.post.analysis.PostAnalysisJobs;
+import kr.rilog.domain.post.analysis.PostAnalysisJobService;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.enums.Category;
 import kr.rilog.domain.post.entity.enums.PostStatus;
@@ -61,7 +61,7 @@ public class PostCommandService {
     private final CommentAnchorSelectionRepository selectionRepository;
     private final PostViewCountRepository viewCountRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final PostAnalysisJobs analysisJobs;
+    private final PostAnalysisJobService postAnalysisJobService;
 
     public PostPublishResult publish(PostSaveCommand command, Long requesterId) {
         Blog publishingBlog = getBlog(command.slug());
@@ -72,9 +72,8 @@ public class PostCommandService {
                 ? publishToColog(command, publishingBlog, writer, chapter)
                 : publishToRilog(command, publishingBlog, writer, chapter);
 
-        post.startAutomaticClassification();
         Post published = postRepository.save(post);
-        analysisJobs.onPublished(published);
+        postAnalysisJobService.onPublished(published);
         viewCountRepository.initialize(published.getId());
         tagAssetsPublisher.attach(published.getTagAssets());
         publishPostCountChangedEventIf(published.isIncludedInTotalCount());
@@ -92,7 +91,7 @@ public class PostCommandService {
         Post post = createImportedPost(publishingBlog, writer, command, publishedAt);
 
         Post published = postRepository.save(post);
-        analysisJobs.onPublished(published);
+        postAnalysisJobService.onPublished(published);
         viewCountRepository.initialize(published.getId());
         tagAssetsPublisher.attach(published.getTagAssets());
 
@@ -126,7 +125,7 @@ public class PostCommandService {
         boolean wasCounted = post.isIncludedInTotalCount();
 
         post.update(command.toDetail(), targetBlog, chapter, command.categoryChanged());
-        analysisJobs.onUpdated(post, wasCounted, previousContent);
+        postAnalysisJobService.onUpdated(post, wasCounted, previousContent);
 
         TagAssets updatedTagAssets = post.getTagAssets();
         tagAssetsPublisher.synchronize(requesterId, previousTagAssets, updatedTagAssets);
@@ -143,7 +142,7 @@ public class PostCommandService {
         validateCanDeletePublishedPost(post, requesterId);
         boolean wasCounted = post.isIncludedInTotalCount();
         post.delete();
-        analysisJobs.onDeleted(post);
+        postAnalysisJobService.onDeleted(post);
         tagAssetsPublisher.detach(requesterId, post.getTagAssets());
         publishPostCountChangedEventIf(wasCounted);
     }
@@ -156,13 +155,13 @@ public class PostCommandService {
 
     private Post publishToRilog(PostSaveCommand command, Blog rilog, User writer, Chapter chapter) {
         rilog.validateIsOwner(writer);
-        return Post.create(rilog, writer, command.toDetail(), chapter);
+        return Post.createStandard(rilog, writer, command.toDetail(), chapter);
     }
 
     private Post publishToColog(PostSaveCommand command, Blog colog, User writer, Chapter chapter) {
         validateCologMember(colog, writer);
         Blog rilog = getRilog(writer);
-        return Post.create(colog, rilog, writer, command.toDetail(), chapter);
+        return Post.createStandard(colog, rilog, writer, command.toDetail(), chapter);
     }
 
     private void validateCologMember(Blog colog, User writer) {
