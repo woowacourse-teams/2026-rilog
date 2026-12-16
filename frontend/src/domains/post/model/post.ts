@@ -21,6 +21,9 @@ export type PostCategoryLabel = (typeof POST_CATEGORY_OPTIONS)[number]['label'];
 export const UNCATEGORIZED_POST_CATEGORY_LABEL = '미분류';
 export type PostCategoryResponseLabel = PostCategoryLabel | typeof UNCATEGORIZED_POST_CATEGORY_LABEL;
 
+export const isPostCategoryResponseLabel = (value: unknown): value is PostCategoryResponseLabel =>
+	value === UNCATEGORIZED_POST_CATEGORY_LABEL || POST_CATEGORY_OPTIONS.some(({ label }) => label === value);
+
 // 사용자에게 보여줄 카테고리 라벨만 반환한다. 미분류·알 수 없는 값은 null로 숨긴다.
 export const getVisiblePostCategoryLabel = (category: string | null | undefined): PostCategoryLabel | null =>
 	POST_CATEGORY_OPTIONS.find(({ label }) => label === category)?.label ?? null;

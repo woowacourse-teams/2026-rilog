@@ -294,45 +294,69 @@ describe('deleteBlogChapter', () => {
 });
 
 describe('readPublicBlogChapterPosts', () => {
-	it('정규화한 slug의 챕터 전용 경로에 pagination을 전달한다', async () => {
-		const body = {
-			status: 200,
-			message: 'OK',
-			data: {
-				type: 'RILOG',
-				posts: [
-					{
-						postId: 4,
-						title: '시리즈 글',
-						totalCommentsCount: 0,
-						thumbnailImageUrl: null,
-						category: '기술',
-						chapter: { chapterId: 3, name: '시리즈', order: 0 },
-						visibility: 'PUBLIC',
-						publishedAt: '2026-11-01T00:00:00',
-						author: { userId: 1, nickname: '작성자', slug: 'author', profileImageUrl: null },
-						owner: { type: 'RILOG', blogId: 1, slug: 'author', name: '작성자', profileImageUrl: null },
-					},
-				],
-				page: 0,
-				size: 30,
-				numberOfElements: 1,
-				hasNext: false,
-			},
-		};
-		const fetchMock = vi.fn().mockResolvedValue(Response.json(body));
-		vi.stubGlobal('fetch', fetchMock);
-		await expect(readPublicBlogChapterPosts({ slug: '@rilog/team', chapterId: 3, page: 0, size: 30 })).resolves.toEqual(
-			body,
-		);
-		expect((fetchMock.mock.calls[0]?.[0] as Request).url).toBe(
-			'https://api.rilog.test/v1/blogs/rilog%2Fteam/chapters/3/posts?page=0&size=30',
-		);
-	});
+	it.each(['기술', '미분류'])(
+		'정규화한 slug의 챕터 전용 경로에 pagination을 전달하고 %s 카테고리를 허용한다',
+		async (category) => {
+			const body = {
+				status: 200,
+				message: 'OK',
+				data: {
+					type: 'RILOG',
+					posts: [
+						{
+							postId: 4,
+							title: '시리즈 글',
+							totalCommentsCount: 0,
+							thumbnailImageUrl: null,
+							category,
+							chapter: { chapterId: 3, name: '시리즈', order: 0 },
+							visibility: 'PUBLIC',
+							publishedAt: '2026-11-01T00:00:00',
+							author: { userId: 1, nickname: '작성자', slug: 'author', profileImageUrl: null },
+							owner: { type: 'RILOG', blogId: 1, slug: 'author', name: '작성자', profileImageUrl: null },
+						},
+					],
+					page: 0,
+					size: 30,
+					numberOfElements: 1,
+					hasNext: false,
+				},
+			};
+			const fetchMock = vi.fn().mockResolvedValue(Response.json(body));
+			vi.stubGlobal('fetch', fetchMock);
+			await expect(
+				readPublicBlogChapterPosts({ slug: '@rilog/team', chapterId: 3, page: 0, size: 30 }),
+			).resolves.toEqual(body);
+			expect((fetchMock.mock.calls[0]?.[0] as Request).url).toBe(
+				'https://api.rilog.test/v1/blogs/rilog%2Fteam/chapters/3/posts?page=0&size=30',
+			);
+		},
+	);
 
 	it.each([
 		null,
 		{ type: 'RILOG', posts: [{ postId: 4, title: null }], page: 0, size: 30, numberOfElements: 1, hasNext: false },
+		{
+			type: 'RILOG',
+			posts: [
+				{
+					postId: 4,
+					title: '알 수 없는 카테고리 글',
+					totalCommentsCount: 0,
+					thumbnailImageUrl: null,
+					category: 'IT',
+					chapter: null,
+					visibility: 'PUBLIC',
+					publishedAt: '2026-11-01T00:00:00',
+					author: { userId: 1, nickname: '작성자', slug: 'author', profileImageUrl: null },
+					owner: { type: 'RILOG', blogId: 1, slug: 'author', name: '작성자', profileImageUrl: null },
+				},
+			],
+			page: 0,
+			size: 30,
+			numberOfElements: 1,
+			hasNext: false,
+		},
 	])('손상된 챕터 응답 %j를 거절하고 요청 정보를 보존한다', async (data) => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 200, message: 'OK', data })));
 		let failure: unknown;
