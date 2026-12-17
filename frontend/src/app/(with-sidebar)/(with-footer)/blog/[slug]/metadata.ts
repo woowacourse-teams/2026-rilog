@@ -11,7 +11,7 @@ export const createBlogMetadata = (profile: BlogPublicProfile): Metadata => {
 	const image = getImageUrl(profile.type === 'COLOG' ? profile.coverImageUrl : null) || DEFAULT_OG_IMAGE;
 
 	return {
-		alternates: withFeedAlternates({ canonical }),
+		alternates: withFeedAlternates({ canonical }, { path: canonical, name: profile.name }),
 		description,
 		title: profile.name,
 		...createSocialMetadata({ description, image, title: profile.name, type: 'website', url: canonical }),

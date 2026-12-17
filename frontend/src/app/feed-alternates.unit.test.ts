@@ -25,11 +25,25 @@ describe('페이지 피드 탐색 링크', () => {
 		{ metadata: aboutMetadata, canonical: '/about' },
 		{ metadata: feedsMetadata, canonical: '/feeds' },
 		{ metadata: theRilogMetadata, canonical: '/the-rilog' },
-		{ metadata: createBlogMetadata(blog), canonical: '/@sample' },
-		{ metadata: createPostMetadata(post), canonical: '/@kim-jiyeon/posts/42' },
 	])('$canonical 페이지가 canonical과 사이트 RSS를 제공한다', ({ metadata, canonical }) => {
 		expect(metadata.alternates?.canonical).toBe(canonical);
 		expect(metadata.alternates?.types?.['application/rss+xml']).toBe('/rss.xml');
+	});
+
+	it.each([
+		{ metadata: createBlogMetadata(blog), canonical: '/@sample', path: '/@sample', name: '샘플 블로그' },
+		{
+			metadata: createPostMetadata(post),
+			canonical: '/@kim-jiyeon/posts/42',
+			path: '/@kim-jiyeon',
+			name: '김지연',
+		},
+	])('$canonical 페이지가 블로그 RSS를 사이트 RSS보다 먼저 제공한다', ({ metadata, canonical, path, name }) => {
+		expect(metadata.alternates?.canonical).toBe(canonical);
+		expect(metadata.alternates?.types?.['application/rss+xml']).toEqual([
+			{ url: `${path}/rss.xml`, title: `${name} | Rilog.` },
+			{ url: '/rss.xml', title: 'Rilog.' },
+		]);
 	});
 
 	it('게시글이 Markdown 링크를 제공한다', () => {
