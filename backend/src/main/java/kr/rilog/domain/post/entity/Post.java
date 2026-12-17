@@ -270,6 +270,15 @@ public class Post extends BaseEntity {
         categorySource = CategorySource.MANUAL;
     }
 
+    public void applyAnalyzedCategory(Category recommendedCategory) {
+        if (recommendedCategory == null || recommendedCategory == Category.UNCATEGORIZED) {
+            throw new PostException(INVALID_POST_CATEGORY);
+        }
+        if (categorySource == CategorySource.AUTO) {
+            category = recommendedCategory;
+        }
+    }
+
     public void update(PostDetail detail, Blog targetBlog) {
         update(detail, targetBlog, null);
     }
