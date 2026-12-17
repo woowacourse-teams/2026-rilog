@@ -36,6 +36,7 @@ interface PostWriteWorkspaceProps {
 	editorComponent?: ComponentType<PostEditorProps>;
 	initialDocument?: EditorDocument;
 	initialPublicationSettings?: PublicationSettings;
+	isCategoryEditable?: boolean;
 	uploadFile?: UploadPostBodyFile;
 	navigate?: (href: string) => void;
 	onPublished?: (result: PublishPostResult, settings: PublicationSettings, document: EditorDocument) => void;
@@ -47,6 +48,7 @@ export default function PostWriteWorkspace({
 	editorComponent,
 	initialDocument,
 	initialPublicationSettings,
+	isCategoryEditable = false,
 	uploadFile,
 	navigate,
 	onPublished,
@@ -102,6 +104,7 @@ export default function PostWriteWorkspace({
 				isCologOptionsError={myCologsOverviewQuery.isError}
 				isCologOptionsRefetching={myCologsOverviewQuery.isRefetching}
 				userSlug={userSlug}
+				isCategoryEditable={isCategoryEditable}
 				uploadFile={uploadFile ?? uploadPostBodyFileWithApi}
 				editorComponent={editorComponent}
 				initialDocument={initialDocument}

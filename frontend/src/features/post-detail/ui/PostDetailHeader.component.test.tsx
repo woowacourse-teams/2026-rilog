@@ -86,4 +86,20 @@ describe('PostDetailHeader', () => {
 
 		expect(publisher.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
+
+	it('미분류 게시글은 카테고리와 구분점을 표시하지 않는다', () => {
+		render(
+			<PostDetailHeader
+				postId={31}
+				slug="riloger"
+				title="미분류 글"
+				publishedAt="2026-09-08T10:00:00+09:00"
+				category={null}
+				author={AUTHOR}
+			/>,
+		);
+
+		expect(screen.queryByText('미분류')).not.toBeInTheDocument();
+		expect(screen.getAllByText('·')).toHaveLength(1);
+	});
 });

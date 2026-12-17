@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AUTH_CONTEXT, type AuthContextValue } from '@/features/auth/model/auth-context';
@@ -25,16 +25,23 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/shared/api/posts/api', () => ({ readPostDetail: vi.fn() }));
 vi.mock('@/shared/api/users/api', () => ({ readMyInfo: vi.fn() }));
 
+const onRefresh = vi.fn();
+
 // BlockNote requires browser editor APIs; keep the loader, query and access guard real.
 vi.mock('./EditPostController', () => ({
 	default: ({
+		refreshCategory,
 		initialDocument,
 		initialPublicationSettings,
 	}: {
+		refreshCategory: () => Promise<PublicationSettings['category'] | undefined>;
 		initialDocument: EditorDocument;
 		initialPublicationSettings: PublicationSettings;
 	}) => (
 		<section aria-label="게시글 편집기">
+			<button type="button" onClick={() => void refreshCategory().then(onRefresh)}>
+				재조회
+			</button>
 			<label>
 				제목
 				<input defaultValue={initialDocument.title} />
@@ -117,6 +124,30 @@ describe('EditPostLoader session access', () => {
 			{ slug: 'author', postId: 31 },
 			expect.objectContaining({ cache: 'no-store' }),
 		);
+	});
+
+	it('재조회 실패 시 캐시에 남은 카테고리를 반환하지 않는다', async () => {
+		renderEditLoader(authenticatedSession);
+		await screen.findByText('카테고리 TECH');
+		vi.mocked(readPostDetail).mockRejectedValueOnce(new Error('조회 실패'));
+
+		fireEvent.click(screen.getByRole('button', { name: '재조회' }));
+
+		await waitFor(() => expect(onRefresh).toHaveBeenCalledWith(undefined));
+		expect(screen.getByText('카테고리 TECH')).toBeInTheDocument();
+	});
+
+	it('재조회 성공 시 최신 카테고리를 반환한다', async () => {
+		renderEditLoader(authenticatedSession);
+		await screen.findByText('카테고리 TECH');
+		vi.mocked(readPostDetail).mockResolvedValueOnce({
+			...postResponse,
+			data: { ...postResponse.data, category: '일상' },
+		});
+
+		fireEvent.click(screen.getByRole('button', { name: '재조회' }));
+
+		await waitFor(() => expect(onRefresh).toHaveBeenCalledWith('DAILY'));
 	});
 
 	it.each([1, 2])('초기화된 게스트는 기록 길이 %i에서 상세 요청 없이 접근 가드로 이동한다', (historyLength) => {

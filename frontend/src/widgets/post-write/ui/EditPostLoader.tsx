@@ -32,7 +32,7 @@ export default function EditPostLoader({ slug, postId }: EditPostLoaderProps) {
 		);
 	}
 
-	if (initialDataQuery.isError || initialDataQuery.data === undefined) {
+	if (initialDataQuery.data === undefined) {
 		return (
 			<main className={loaderClassName}>
 				<ContentLoadFailureTracker surface="post_editor" loadPhase="edit_initial_data" error={initialDataQuery.error} />
@@ -49,6 +49,11 @@ export default function EditPostLoader({ slug, postId }: EditPostLoaderProps) {
 			<EditPostController
 				key={postId}
 				postId={postId}
+				refreshCategory={async () => {
+					const result = await initialDataQuery.refetch();
+					if (result.isError || result.error) return undefined;
+					return result.data?.settings.category;
+				}}
 				initialDocument={initialDataQuery.data.document}
 				initialPublicationSettings={initialDataQuery.data.settings}
 			/>

@@ -1,5 +1,5 @@
 import type { BlogType } from '@/domains/blog/model/blog';
-import type { PostCategoryLabel } from '@/domains/post/model/post';
+import type { PostCategoryResponseLabel } from '@/domains/post/model/post';
 
 export interface BlogProfileUpdateRequest {
 	name: string;
@@ -81,7 +81,7 @@ export interface PostItemResponse {
 	postId: number;
 	title: string;
 	thumbnailImageUrl: string | null;
-	category: PostCategoryLabel;
+	category: PostCategoryResponseLabel;
 	chapter: ChapterResponse | null;
 	visibility: string;
 	publishedAt: string;

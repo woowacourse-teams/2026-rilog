@@ -1,16 +1,17 @@
-import type { PostCategory, PostCategoryLabel, PostType } from '@/domains/post/model/post';
+import type { PostCategory, PostCategoryResponseLabel, PostType } from '@/domains/post/model/post';
 import type { PostContentBlock } from '@/domains/post/model/post-content';
 import type { ChapterResponse } from '@/shared/api/blogs/types';
 
 export type PostCategoryRequest = PostCategory;
-export type PostCategoryResponse = PostCategoryLabel;
+export type PostCategoryResponse = PostCategoryResponseLabel;
 export type PostVisibilityRequest = 'PUBLIC' | 'PRIVATE';
 
 export interface PostWriteRequest {
 	slug: string;
 	title: string;
 	content: PostContentBlock[];
-	category: PostCategoryRequest;
+	category?: PostCategoryRequest;
+	categoryChanged?: boolean;
 	visibility: PostVisibilityRequest;
 	thumbnailImageUrl: string | null;
 	chapterId: number | null;

@@ -1,3 +1,4 @@
+import { isPostCategoryResponseLabel } from '@/domains/post/model/post';
 import type {
 	BlogProfileUpdateRequest,
 	BlogIndexResponse,
@@ -107,7 +108,7 @@ const isPublicBlogChapterPostsResponse = (value: unknown): value is PublicBlogFe
 			typeof post.title === 'string' &&
 			isCount(post.totalCommentsCount) &&
 			isNullableString(post.thumbnailImageUrl) &&
-			(post.category === '기술' || post.category === '일상' || post.category === '회고') &&
+			isPostCategoryResponseLabel(post.category) &&
 			(post.chapter === null || isChapter(post.chapter)) &&
 			(post.visibility === 'PUBLIC' || post.visibility === 'PRIVATE') &&
 			typeof post.publishedAt === 'string' &&

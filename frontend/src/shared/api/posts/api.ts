@@ -1,4 +1,5 @@
 import { isBlockNoteDocument } from '@/domains/post/lib/validate-blocknote-document';
+import { isPostCategoryResponseLabel } from '@/domains/post/model/post';
 import { apiClient, apiRequest, kyInstance } from '@/shared/api/client';
 import type {
 	PostCommentAnchorsResponse,
@@ -115,7 +116,7 @@ const isPostDetailResponse = (value: unknown): value is PostDetailResponse => {
 		!isBlockNoteDocument(value.content) ||
 		!isString(value.publishedAt) ||
 		!isNullableString(value.thumbnailImageUrl) ||
-		!(value.category === '기술' || value.category === '일상' || value.category === '회고') ||
+		!isPostCategoryResponseLabel(value.category) ||
 		(value.chapter !== null &&
 			(!isRecord(value.chapter) ||
 				!isId(value.chapter.chapterId) ||

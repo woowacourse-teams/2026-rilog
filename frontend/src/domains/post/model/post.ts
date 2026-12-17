@@ -17,6 +17,17 @@ export const POST_CATEGORY_OPTIONS = [
 export type PostCategory = (typeof POST_CATEGORY_OPTIONS)[number]['value'];
 export type PostCategoryLabel = (typeof POST_CATEGORY_OPTIONS)[number]['label'];
 
+// 서버가 최초 발행 글에 부여하는 미분류 카테고리. 사용자 선택지에는 노출하지 않는다.
+export const UNCATEGORIZED_POST_CATEGORY_LABEL = '미분류';
+export type PostCategoryResponseLabel = PostCategoryLabel | typeof UNCATEGORIZED_POST_CATEGORY_LABEL;
+
+export const isPostCategoryResponseLabel = (value: unknown): value is PostCategoryResponseLabel =>
+	value === UNCATEGORIZED_POST_CATEGORY_LABEL || POST_CATEGORY_OPTIONS.some(({ label }) => label === value);
+
+// 사용자에게 보여줄 카테고리 라벨만 반환한다. 미분류·알 수 없는 값은 null로 숨긴다.
+export const getVisiblePostCategoryLabel = (category: string | null | undefined): PostCategoryLabel | null =>
+	POST_CATEGORY_OPTIONS.find(({ label }) => label === category)?.label ?? null;
+
 export interface PostSummary {
 	id: number;
 	title: string;
@@ -48,7 +59,7 @@ export interface PostDetail extends PostSummary {
 	source: PostSource | null;
 	author: PostDetailAuthor & { hasName: boolean };
 	content: PostContentBlock[];
-	category: PostCategory;
+	category: PostCategory | null;
 	chapter: OrderedChapter | null;
 	blog: Blog;
 	viewerPermissions: PostViewerPermissions;

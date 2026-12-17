@@ -206,7 +206,11 @@ describe('PublishSettingsModal', () => {
 	it('회고를 선택한 상태에서 발행하면 모달의 카테고리 표시를 유지한다', async () => {
 		const user = userEvent.setup();
 		const onPublish = vi.fn();
-		renderModal({ settings: { ...DEFAULT_PROPS.settings, category: 'RETROSPECT' }, onPublish });
+		renderModal({
+			settings: { ...DEFAULT_PROPS.settings, category: 'RETROSPECT' },
+			isCategoryEditable: true,
+			onPublish,
+		});
 
 		await user.click(screen.getByRole('button', { name: '발행' }));
 
@@ -214,10 +218,32 @@ describe('PublishSettingsModal', () => {
 		expect(screen.getByRole('combobox', { name: '카테고리' })).toHaveDisplayValue('회고');
 	});
 
+	it('최초 발행 설정에는 카테고리 필드를 표시하지 않는다', () => {
+		renderModal();
+
+		expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
+	});
+
+	it('미분류 글 수정 시 카테고리를 선택 전 빈 상태로 표시한다', async () => {
+		const user = userEvent.setup();
+		const handleCategoryChange = vi.fn();
+		renderModal({
+			settings: { ...DEFAULT_PROPS.settings, category: null },
+			isCategoryEditable: true,
+			onCategoryChange: handleCategoryChange,
+		});
+
+		const categorySelect = screen.getByRole('combobox', { name: '카테고리' });
+		expect(categorySelect).toHaveDisplayValue('카테고리 선택');
+
+		await user.selectOptions(categorySelect, 'DAILY');
+		expect(handleCategoryChange).toHaveBeenCalledWith('DAILY');
+	});
+
 	it('카테고리를 select에서 변경한다', async () => {
 		const user = userEvent.setup();
 		const handleCategoryChange = vi.fn();
-		const { rerender } = renderModal({ onCategoryChange: handleCategoryChange });
+		const { rerender } = renderModal({ isCategoryEditable: true, onCategoryChange: handleCategoryChange });
 
 		const categorySelect = screen.getByRole('combobox', { name: '카테고리' });
 		expect(categorySelect).toHaveDisplayValue('기술');
@@ -229,6 +255,7 @@ describe('PublishSettingsModal', () => {
 			<PublishSettingsModal
 				{...DEFAULT_PROPS}
 				settings={{ ...DEFAULT_PROPS.settings, category: 'RETROSPECT' }}
+				isCategoryEditable
 				onCategoryChange={handleCategoryChange}
 			/>,
 		);
@@ -376,7 +403,7 @@ describe('PublishSettingsModal', () => {
 		);
 		const handlePublish = vi.fn();
 		const handleChapterChange = vi.fn();
-		renderModal({ onPublish: handlePublish, onChapterChange: handleChapterChange });
+		renderModal({ isCategoryEditable: true, onPublish: handlePublish, onChapterChange: handleChapterChange });
 
 		await user.click(screen.getByRole('button', { name: '새 시리즈 추가' }));
 		const seriesNameInput = screen.getByRole('textbox', { name: '새로운 시리즈 이름' });

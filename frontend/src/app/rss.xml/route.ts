@@ -1,3 +1,4 @@
+import { getVisiblePostCategoryLabel } from '@/domains/post/model/post';
 import type { PostItemResponse } from '@/shared/api/feeds/types';
 import { SITE_DESCRIPTION, SITE_NAME } from '@/shared/seo/create-social-metadata';
 import { fetchPublicFeedPosts } from '@/shared/seo/fetch-public-feed';
@@ -26,16 +27,17 @@ const buildRss = (posts: PostItemResponse[]) => {
 			const link = toAbsoluteSiteUrl(`/@${encodeURIComponent(post.owner.slug)}/posts/${post.postId}`);
 			const pubDate = parseApiUtcDate(post.publishedAt)?.toUTCString() ?? '';
 			const title = escapeXml(post.title ?? '');
-			const author = escapeXml(post.author.nickname ?? '');
-			const category = post.category ? `<category>${escapeXml(post.category)}</category>` : '';
-			const description = escapeXml(`${author}의 글 · ${post.category ?? ''}`.trim());
+			const author = post.author.nickname ?? '';
+			const categoryLabel = getVisiblePostCategoryLabel(post.category);
+			const category = categoryLabel ? `<category>${escapeXml(categoryLabel)}</category>` : '';
+			const description = escapeXml(categoryLabel ? `${author}의 글 · ${categoryLabel}` : `${author}의 글`);
 
 			return `  <item>
     <title>${title}</title>
     <link>${link}</link>
     <guid isPermaLink="true">${link}</guid>
     <pubDate>${pubDate}</pubDate>
-    <dc:creator>${author}</dc:creator>
+    <dc:creator>${escapeXml(author)}</dc:creator>
     ${category}
     <description>${description}</description>
   </item>`;
