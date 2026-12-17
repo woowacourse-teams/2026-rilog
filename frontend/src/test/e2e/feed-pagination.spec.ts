@@ -35,6 +35,14 @@ const prepareFeed = async (page: Page) => {
 	return { clientFeedPages, unexpectedRequests };
 };
 
+const focusNextFeedPage = async (page: Page) => {
+	const next = page.getByRole('link', { name: '다음 페이지', exact: true });
+	await page.locator('#post-feed-content article a').first().focus();
+	await page.keyboard.press('Shift+Tab');
+	await expect(next).toBeFocused();
+	return next;
+};
+
 const expectMetadata = async (page: Page, canonicalPath: string, noindex = false) => {
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://www.rilog.kr${canonicalPath}`);
 	await expect
@@ -82,6 +90,34 @@ test('JavaScript 없이 두 페이지의 SSR에서 서로 다른 글과 실제 �
 	}
 });
 
+test('기본 피드의 탐색은 Tab 포커스에만 나타나고 글 카드의 위치를 바꾸지 않는다', async ({ page }) => {
+	await prepareFeed(page);
+	await page.goto('/feeds');
+	const pagination = page.getByRole('navigation', { name: '피드 페이지' });
+	const firstCard = page.locator('#post-feed-content article').first();
+	await expect(pagination.getByRole('link', { name: '다음 페이지' })).toHaveAttribute('href', '/feeds?page=2');
+	await expect
+		.poll(() => pagination.evaluate((element) => element.checkVisibility({ opacityProperty: true })))
+		.toBe(false);
+
+	const cardTop = await firstCard.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+	await focusNextFeedPage(page);
+	await expect
+		.poll(() => pagination.evaluate((element) => element.checkVisibility({ opacityProperty: true })))
+		.toBe(true);
+	const focused = await pagination.boundingBox();
+	const card = await firstCard.boundingBox();
+	expect(focused?.height).toBeGreaterThan(1);
+	if (!focused || !card) throw new Error('탐색과 첫 카드의 위치가 필요합니다.');
+	expect(focused.y + focused.height).toBeLessThanOrEqual(card.y);
+	expect(await firstCard.evaluate((element) => element.getBoundingClientRect().top + window.scrollY)).toBe(cardTop);
+
+	await page.keyboard.press('Tab');
+	await expect
+		.poll(() => pagination.evaluate((element) => element.checkVisibility({ opacityProperty: true })))
+		.toBe(false);
+});
+
 test('후속 페이지 직접 진입·다음·이전·history·새로고침에서 목록과 canonical이 일치한다', async ({ page }) => {
 	const { clientFeedPages, unexpectedRequests } = await prepareFeed(page);
 	await page.goto('/feeds?page=2');
@@ -116,7 +152,8 @@ test('정렬·카테고리·사이드바 범위 변경은 page를 초기화하�
 	await expect(page).toHaveURL('/feeds?order=latest');
 	await expect(page.getByRole('heading', { name: '피드 글 1001', exact: true })).toBeVisible();
 	await expectMetadata(page, '/feeds?order=latest', true);
-	await page.getByRole('link', { name: '다음 페이지', exact: true }).click();
+	await focusNextFeedPage(page);
+	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/feeds?order=latest&page=2');
 	await expect(page.getByRole('heading', { name: '피드 글 1013', exact: true })).toBeVisible();
 	await expectMetadata(page, '/feeds?order=latest&page=2', true);
@@ -125,7 +162,8 @@ test('정렬·카테고리·사이드바 범위 변경은 page를 초기화하�
 	await expect(page.getByRole('heading', { name: '피드 글 11001', exact: true })).toBeVisible();
 	await expectMetadata(page, '/feeds?order=latest&category=tech', true);
 
-	await page.getByRole('link', { name: '다음 페이지', exact: true }).click();
+	await focusNextFeedPage(page);
+	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/feeds?order=latest&category=tech&page=2');
 	await expect(page.getByRole('heading', { name: '피드 글 11013', exact: true })).toBeVisible();
 	await expectMetadata(page, '/feeds?order=latest&category=tech&page=2', true);

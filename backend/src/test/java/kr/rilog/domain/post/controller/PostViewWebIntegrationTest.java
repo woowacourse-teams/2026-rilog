@@ -10,7 +10,7 @@ import kr.rilog.domain.post.repository.PostViewCountRepository;
 import kr.rilog.domain.post.service.PostCommandService;
 import kr.rilog.domain.post.view.ViewerCookieResolver;
 import kr.rilog.domain.user.repository.UserRepository;
-import kr.rilog.support.ServiceSupport;
+import kr.rilog.support.PostWebIntegrationSupport;
 import kr.rilog.support.fixure.BlogMemberFixture;
 import kr.rilog.support.fixure.PostFixture;
 import kr.rilog.support.fixure.UserFixture;
@@ -18,7 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -29,9 +28,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK,
-        properties = "post.view.registration.enabled=true")
-class PostViewWebIntegrationTest extends ServiceSupport {
+class PostViewWebIntegrationTest extends PostWebIntegrationSupport {
 
     @Autowired private WebApplicationContext context;
     @Autowired private UserRepository users;

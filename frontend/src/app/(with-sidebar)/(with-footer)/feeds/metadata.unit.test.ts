@@ -5,7 +5,10 @@ import { createFeedMetadata } from './metadata';
 describe('createFeedMetadata', () => {
 	it('대표 트렌딩의 페이지별 canonical과 공유 URL을 일치시킨다', () => {
 		const metadata = createFeedMetadata({}, 2);
-		expect(metadata.alternates?.canonical).toBe('/feeds?page=2');
+		expect(metadata.alternates).toEqual({
+			canonical: '/feeds?page=2',
+			types: { 'application/rss+xml': '/rss.xml', 'application/feed+json': '/feed.json' },
+		});
 		expect(metadata.openGraph).toMatchObject({ url: '/feeds?page=2' });
 		expect(metadata.robots).toBeUndefined();
 		expect(createFeedMetadata({ order: 'trending' }, 1).alternates?.canonical).toBe('/feeds');

@@ -11,7 +11,9 @@ import kr.rilog.domain.chapter.exception.ChapterException;
 import kr.rilog.domain.chapter.repository.ChapterRepository;
 import kr.rilog.domain.comment.entity.vo.CommentAnchorSelections;
 import kr.rilog.domain.comment.repository.CommentAnchorSelectionRepository;
+import kr.rilog.domain.post.analysis.PostAnalysisJobService;
 import kr.rilog.domain.post.entity.Post;
+import kr.rilog.domain.post.entity.enums.Category;
 import kr.rilog.domain.post.entity.enums.PostStatus;
 import kr.rilog.domain.post.entity.vo.PostContent;
 import kr.rilog.domain.post.event.PostCountChangedEvent;
@@ -40,6 +42,7 @@ import java.util.Optional;
 
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.*;
 import static kr.rilog.domain.chapter.exception.ChapterErrorInformation.CHAPTER_NOT_FOUND;
+import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_POST_CATEGORY;
 import static kr.rilog.domain.post.exception.PostErrorInformation.POST_DELETE_FORBIDDEN;
 import static kr.rilog.domain.post.exception.PostErrorInformation.POST_NOT_FOUND;
 import static kr.rilog.domain.user.exception.UserErrorInformation.USER_NOT_FOUND;
@@ -58,6 +61,7 @@ public class PostCommandService {
     private final CommentAnchorSelectionRepository selectionRepository;
     private final PostViewCountRepository viewCountRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PostAnalysisJobService postAnalysisJobService;
 
     public PostPublishResult publish(PostSaveCommand command, Long requesterId) {
         Blog publishingBlog = getBlog(command.slug());
@@ -69,6 +73,7 @@ public class PostCommandService {
                 : publishToRilog(command, publishingBlog, writer, chapter);
 
         Post published = postRepository.save(post);
+        postAnalysisJobService.onPublished(published);
         viewCountRepository.initialize(published.getId());
         tagAssetsPublisher.attach(published.getTagAssets());
         publishPostCountChangedEventIf(published.isIncludedInTotalCount());
@@ -80,9 +85,13 @@ public class PostCommandService {
         User writer = getUser(targetUserId);
         LocalDateTime publishedAt = LocalDateTime.ofInstant(originalPublishedAt, ZoneId.systemDefault());
 
+        if (command.category() == null || command.category() == Category.UNCATEGORIZED) {
+            throw new PostException(INVALID_POST_CATEGORY);
+        }
         Post post = createImportedPost(publishingBlog, writer, command, publishedAt);
 
         Post published = postRepository.save(post);
+        postAnalysisJobService.onPublished(published);
         viewCountRepository.initialize(published.getId());
         tagAssetsPublisher.attach(published.getTagAssets());
 
@@ -115,7 +124,8 @@ public class PostCommandService {
         PostContent previousContent = post.getContent();
         boolean wasCounted = post.isIncludedInTotalCount();
 
-        post.update(command.toDetail(), targetBlog, chapter);
+        post.update(command.toDetail(), targetBlog, chapter, command.categoryChanged());
+        postAnalysisJobService.onUpdated(post, wasCounted, previousContent);
 
         TagAssets updatedTagAssets = post.getTagAssets();
         tagAssetsPublisher.synchronize(requesterId, previousTagAssets, updatedTagAssets);
@@ -132,6 +142,7 @@ public class PostCommandService {
         validateCanDeletePublishedPost(post, requesterId);
         boolean wasCounted = post.isIncludedInTotalCount();
         post.delete();
+        postAnalysisJobService.onDeleted(post);
         tagAssetsPublisher.detach(requesterId, post.getTagAssets());
         publishPostCountChangedEventIf(wasCounted);
     }
@@ -144,13 +155,13 @@ public class PostCommandService {
 
     private Post publishToRilog(PostSaveCommand command, Blog rilog, User writer, Chapter chapter) {
         rilog.validateIsOwner(writer);
-        return Post.create(rilog, writer, command.toDetail(), chapter);
+        return Post.createStandard(rilog, writer, command.toDetail(), chapter);
     }
 
     private Post publishToColog(PostSaveCommand command, Blog colog, User writer, Chapter chapter) {
         validateCologMember(colog, writer);
         Blog rilog = getRilog(writer);
-        return Post.create(colog, rilog, writer, command.toDetail(), chapter);
+        return Post.createStandard(colog, rilog, writer, command.toDetail(), chapter);
     }
 
     private void validateCologMember(Blog colog, User writer) {
@@ -194,7 +205,7 @@ public class PostCommandService {
     }
 
     private Post getPublishedPost(Long postId) {
-        return postRepository.findDetailByIdAndStatus(postId, PostStatus.PUBLISHED)
+        return postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(postId, PostStatus.PUBLISHED)
                 .orElseThrow(() -> new PostException(POST_NOT_FOUND));
     }
 

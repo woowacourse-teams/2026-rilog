@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.ALREADY_BLOG_MEMBER_LEFT;
 import static kr.rilog.domain.post.entity.enums.PostStatus.DRAFT;
+import static kr.rilog.domain.post.entity.enums.Category.UNCATEGORIZED;
 import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
 import static kr.rilog.support.fixure.BlogFixture.createRilog;
 import static kr.rilog.support.fixure.BlogFixture.createUser;
@@ -52,10 +53,10 @@ class PublisherTest {
                 draft.getVisibility(),
                 draft.getThumbnailImageUrl()
         );
-        assertSoftly(softly -> {
-            softly.assertThat(publishedDetail).isEqualTo(detail);
-            softly.assertThat(draft.getStatus()).isEqualTo(PUBLISHED);
-        });
+        PostDetail expected = new PostDetail(detail.title(), detail.content(), UNCATEGORIZED,
+                detail.visibility(), detail.thumbnailUrl());
+        assertThat(publishedDetail).isEqualTo(expected);
+        assertThat(draft.getStatus()).isEqualTo(PUBLISHED);
     }
 
     @Test

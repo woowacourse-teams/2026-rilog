@@ -34,6 +34,7 @@ export default function PostFeedGrid({
 	const searchParams = useSearchParams();
 	const filters = parseFeedFilters(searchParams);
 	const page = parseFeedPage(searchParams) ?? 1;
+	const hasExplicitPage = searchParams.has('page');
 	const isInitialFilter =
 		filters.category === initialFilters.category &&
 		filters.blogType === initialFilters.blogType &&
@@ -59,7 +60,11 @@ export default function PostFeedGrid({
 		previousHref || nextHref ? (
 			<nav
 				aria-label="피드 페이지"
-				className="mb-6 flex items-center justify-between gap-4 text-body-4 text-text-secondary"
+				className={`flex items-center justify-between gap-4 text-body-4 text-text-secondary ${
+					hasExplicitPage
+						? 'mb-6'
+						: 'pointer-events-none absolute inset-x-6 bottom-full opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 md:inset-x-16'
+				}`}
 			>
 				<span>{page}페이지부터</span>
 				<div className="flex gap-4">
@@ -119,7 +124,7 @@ export default function PostFeedGrid({
 			return (
 				<section
 					id={POST_FEED_CONTENT_ID}
-					className="mx-auto w-full max-w-7xl scroll-mt-8 px-6 pb-20 md:px-16"
+					className="relative mx-auto w-full max-w-7xl scroll-mt-8 px-6 pb-20 md:px-16"
 					aria-labelledby="post-feed-heading"
 				>
 					<ContentLoadFailureTracker surface="feed" loadPhase="initial" error={query.error} />
@@ -155,7 +160,7 @@ export default function PostFeedGrid({
 			return (
 				<section
 					id={POST_FEED_CONTENT_ID}
-					className="mx-auto w-full max-w-7xl scroll-mt-8 px-6 pb-20 md:px-16"
+					className="relative mx-auto w-full max-w-7xl scroll-mt-8 px-6 pb-20 md:px-16"
 					aria-labelledby="post-feed-heading"
 				>
 					<h2 id="post-feed-heading" className="sr-only">
@@ -175,7 +180,7 @@ export default function PostFeedGrid({
 		return (
 			<section
 				id={POST_FEED_CONTENT_ID}
-				className="mx-auto w-full max-w-7xl scroll-mt-8 px-6 pb-20 md:px-16"
+				className="relative mx-auto w-full max-w-7xl scroll-mt-8 px-6 pb-20 md:px-16"
 				aria-labelledby="post-feed-heading"
 			>
 				<h2 id="post-feed-heading" className="sr-only">
