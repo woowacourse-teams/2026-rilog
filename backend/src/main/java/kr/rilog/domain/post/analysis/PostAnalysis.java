@@ -52,4 +52,20 @@ public class PostAnalysis {
 
     @Column(nullable = false)
     private LocalDateTime analyzedAt;
+
+    static PostAnalysis from(ClaimedPostAnalysis job, PostAnalysisResult result, LocalDateTime analyzedAt) {
+        PostAnalysis analysis = new PostAnalysis();
+        analysis.postId = job.postId();
+        analysis.contentHash = job.contentHash();
+        analysis.analysisVersion = job.analysisVersion();
+        analysis.recommendedCategory = result.recommendedCategory();
+        analysis.informationDensity = result.informationDensity();
+        analysis.specificity = result.specificity();
+        analysis.originality = result.originality();
+        analysis.repetition = result.repetition();
+        analysis.qualityScore = result.qualityScore();
+        analysis.modelName = result.modelName();
+        analysis.analyzedAt = analyzedAt;
+        return analysis;
+    }
 }
