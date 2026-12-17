@@ -274,11 +274,16 @@ export default function BlockNoteEditor({
 				return;
 			}
 			const child = block.children[0];
-			if (!child) return;
+			const addBlock = content?.querySelector<HTMLButtonElement>('.bn-toggle-add-block-button');
+			if (!child && !addBlock) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			newToggleIds.current.delete(block.id);
-			editor.setTextCursorPosition(child.id, 'start');
+			if (child) {
+				editor.setTextCursorPosition(child.id, 'start');
+			} else {
+				addBlock?.click();
+			}
 		};
 		element.ownerDocument.addEventListener('keydown', enterToggleBody, true);
 		return () => element.ownerDocument.removeEventListener('keydown', enterToggleBody, true);
@@ -437,9 +442,12 @@ export default function BlockNoteEditor({
 							item.onItemClick();
 							const block = editor.getTextCursorPosition().block;
 							if (block.type === 'toggleListItem' && block.children.length === 0) {
-								// Adding the first child opens the toggle through BlockNote's own change handler.
-								editor.updateBlock(block, { children: [{ type: 'paragraph' }] });
-								editor.setTextCursorPosition(block.id, 'end');
+								const content = `.bn-block[data-id="${CSS.escape(block.id)}"] > .bn-block-content`;
+								const button = editor.domElement?.querySelector<HTMLButtonElement>(
+									`${content} .bn-toggle-wrapper[data-show-children="false"] > .bn-toggle-button`,
+								);
+								// Open the toggle through BlockNote without inserting a child into the document.
+								button?.click();
 								newToggleIds.current.add(block.id);
 							}
 						} else if ('key' in item && item.key === 'code_block') {
