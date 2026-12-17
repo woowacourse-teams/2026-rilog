@@ -49,9 +49,7 @@ public final class PostFixture {
         return new DraftPublishCommand(
                 slug,
                 "발행된 게시글 제목",
-                JsonNodeFactory.instance.arrayNode().add(
-                        JsonNodeFactory.instance.objectNode().put("body", "발행된 본문")
-                ),
+                PostContentFixture.content(PostContentFixture.paragraph("발행된 본문")).getContent(),
                 DEFAULT_CATEGORY,
                 PostVisibility.PUBLIC,
                 DEFAULT_THUMBNAIL_URL,

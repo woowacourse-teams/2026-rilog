@@ -39,6 +39,33 @@ interface PostAnalysisJobRepository extends Repository<PostAnalysisJob, Long> {
             """)
     List<Long> findDueJobIds(LocalDateTime now, Pageable page);
 
+    @Query("""
+            select job.id from PostAnalysisJob job
+            where job.classificationDeadlineAt <= :now
+            order by job.classificationDeadlineAt, job.id
+            """)
+    List<Long> findOverdueClassificationIds(LocalDateTime now, Pageable page);
+
+    @Query("""
+            select job.id from Post post join PostAnalysisJob job on post.id = job.postId
+            where post.status = PUBLISHED and post.visibility = PUBLIC
+              and post.postType = STANDARD and post.deletedAt is null
+              and post.category = UNCATEGORIZED and post.categorySource = AUTO
+              and job.classificationDeadlineAt is null
+            order by post.id
+            """)
+    List<Long> findUnscheduledClassifications(Pageable page);
+
+    @Query("""
+            select post.id from Post post
+            where post.status = PUBLISHED and post.visibility = PUBLIC
+              and post.postType = STANDARD and post.deletedAt is null
+              and post.category = UNCATEGORIZED and post.categorySource = AUTO
+              and not exists (select 1 from PostAnalysisJob job where job.postId = post.id)
+            order by post.id
+            """)
+    List<Long> findUnregisteredPosts(Pageable page);
+
     @Modifying
     @Query("""
             update PostAnalysisJob job

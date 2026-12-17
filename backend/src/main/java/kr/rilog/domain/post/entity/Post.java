@@ -33,6 +33,7 @@ import java.util.Objects;
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.DUPLICATED_PUBLISH;
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.RILOG_POST_PUBLISH_FORBIDDEN;
 import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
+import static kr.rilog.domain.post.exception.PostErrorInformation.CATEGORY_CLASSIFICATION_PENDING;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_POST_CATEGORY;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_THE_RILOG_METADATA;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_THE_RILOG_POST;
@@ -266,8 +267,19 @@ public class Post extends BaseEntity {
         if (requested == null || requested == Category.UNCATEGORIZED) {
             throw new PostException(INVALID_POST_CATEGORY);
         }
+        if (isAwaitingAutomaticCategory()) {
+            if (Boolean.TRUE.equals(categoryChanged)) {
+                throw new PostException(CATEGORY_CLASSIFICATION_PENDING);
+            }
+            // 기존 클라이언트가 보내는 선택값은 무시하고 글 수정은 허용한다.
+            return;
+        }
         category = requested;
         categorySource = CategorySource.MANUAL;
+    }
+
+    public boolean isAwaitingAutomaticCategory() {
+        return categorySource == CategorySource.AUTO && category == Category.UNCATEGORIZED;
     }
 
     public void applyAnalyzedCategory(Category recommendedCategory) {
@@ -276,6 +288,12 @@ public class Post extends BaseEntity {
         }
         if (categorySource == CategorySource.AUTO) {
             category = recommendedCategory;
+        }
+    }
+
+    public void applyDefaultCategoryIfUncategorized() {
+        if (isAwaitingAutomaticCategory()) {
+            category = Category.DAILY;
         }
     }
 
