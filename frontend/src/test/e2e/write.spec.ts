@@ -1214,6 +1214,26 @@ test.describe('글 작성 브라우저 흐름', () => {
 		},
 	);
 
+	test('새 토글을 그대로 발행하면 본문에 빈 하위 문단을 보내지 않는다', async ({ page }) => {
+		await page.route('**/v1/posts', (route) => respond(route, { postId: 42, slug: 'e2e-user' }));
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 제목' }).fill('새 토글 발행');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/togglelists');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('새 토글');
+		await page.getByRole('button', { name: '발행', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: '게시 설정' });
+		await dialog.getByRole('radio', { name: '개인' }).check();
+		const publication = page.waitForRequest(
+			(request) => request.method() === 'POST' && request.url().endsWith('/v1/posts'),
+		);
+		await dialog.getByRole('button', { name: '발행', exact: true }).click();
+		expect((await publication).postDataJSON()).toMatchObject({
+			content: [{ type: 'toggleListItem', children: [] }],
+		});
+	});
+
 	test('표 마지막 셀 끝의 Enter는 표 아래로 이동하고 Shift+Enter는 셀 안에 줄바꿈한다', async ({ page }) => {
 		await page.goto('/write');
 		await page.getByRole('textbox', { name: '게시글 내용' }).click();
