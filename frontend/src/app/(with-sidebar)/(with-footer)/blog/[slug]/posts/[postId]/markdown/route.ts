@@ -1,4 +1,5 @@
 import { blocksToMarkdown } from '@/domains/post/lib/blocks-to-markdown';
+import { resolvePostAuthorName } from '@/domains/post/lib/resolve-post-author-name';
 import { isBlockNoteDocument } from '@/domains/post/lib/validate-blocknote-document';
 import { getVisiblePostCategoryLabel } from '@/domains/post/model/post';
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
@@ -51,6 +52,7 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 			(data.author.nickname !== undefined &&
 				data.author.nickname !== null &&
 				typeof data.author.nickname !== 'string') ||
+			(data.author.name !== undefined && data.author.name !== null && typeof data.author.name !== 'string') ||
 			(data.category !== undefined && data.category !== null && typeof data.category !== 'string')
 		) {
 			return new Response('Markdown unavailable', { status: 503 });
@@ -62,11 +64,12 @@ export const GET = async (_request: Request, { params }: { params: Promise<{ slu
 
 		const categoryLabel = getVisiblePostCategoryLabel(data.category);
 		const canonical = toAbsoluteSiteUrl(buildPostDetailPath(data.owner.slug, String(numericId)));
+		const { nickname } = resolvePostAuthorName({ nickname: data.author.nickname, name: data.author.name });
 
 		const frontmatter = [
 			'---',
 			`title: ${JSON.stringify(data.title)}`,
-			`author: ${JSON.stringify(data.author.nickname ?? '')}`,
+			`author: ${JSON.stringify(nickname)}`,
 			`canonical: ${JSON.stringify(canonical)}`,
 			`publishedAt: ${JSON.stringify(data.publishedAt)}`,
 			...(categoryLabel === null ? [] : [`category: ${JSON.stringify(categoryLabel)}`]),

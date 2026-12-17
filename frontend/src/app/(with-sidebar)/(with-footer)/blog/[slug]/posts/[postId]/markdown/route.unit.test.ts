@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GET } from './route';
 
-const createPostDetailResponse = (ownerSlug = 'actual', title = '게시글 제목', category = '기술') =>
+const createPostDetailResponse = (
+	ownerSlug = 'actual',
+	title = '게시글 제목',
+	author: { nickname?: string; name?: unknown } = { nickname: '작성자' },
+	category = '기술',
+) =>
 	Response.json({
 		data: {
 			title,
@@ -15,7 +20,7 @@ const createPostDetailResponse = (ownerSlug = 'actual', title = '게시글 제�
 					children: [],
 				},
 			],
-			author: { nickname: '작성자' },
+			author,
 			owner: { slug: ownerSlug },
 			category,
 			publishedAt: '2026-09-01T00:00:00',
@@ -28,6 +33,31 @@ afterEach(() => {
 });
 
 describe('게시글 Markdown 표현', () => {
+	it.each([{ name: '실제 작성자' }, { nickname: '', name: '실제 작성자' }])(
+		'호환 작성자 입력 %j의 이름을 HTML과 동일하게 출력한다',
+		async (author) => {
+			vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test');
+			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createPostDetailResponse('actual', '게시글 제목', author)));
+			const response = await GET(new Request('https://www.rilog.kr/@actual/posts/1/markdown'), {
+				params: Promise.resolve({ slug: 'actual', postId: '1' }),
+			});
+			expect(await response.text()).toContain('author: "실제 작성자"');
+		},
+	);
+
+	it.each([
+		{ author: {}, status: 200 },
+		{ author: { name: 42 }, status: 503 },
+	])('작성자 입력 $author는 상태 $status로 처리한다', async ({ author, status }) => {
+		vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test');
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createPostDetailResponse('actual', '게시글 제목', author)));
+		const response = await GET(new Request('https://www.rilog.kr/@actual/posts/1/markdown'), {
+			params: Promise.resolve({ slug: 'actual', postId: '1' }),
+		});
+		expect(response.status).toBe(status);
+		if (status === 200) expect(await response.text()).toContain('author: "알 수 없음"');
+	});
+
 	it('공개 API 경로로 조회하고 canonical과 noindex를 반환한다', async () => {
 		vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test/');
 		const fetchMock = vi
@@ -190,7 +220,7 @@ describe('게시글 Markdown 표현', () => {
 		vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test/');
 		vi.stubGlobal(
 			'fetch',
-			vi.fn<typeof fetch>().mockResolvedValue(createPostDetailResponse('actual', '제목', '미분류')),
+			vi.fn<typeof fetch>().mockResolvedValue(createPostDetailResponse('actual', '제목', undefined, '미분류')),
 		);
 
 		const response = await GET(new Request('https://www.rilog.kr/@actual/posts/1/markdown'), {

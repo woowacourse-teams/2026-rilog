@@ -62,6 +62,7 @@ describe('mapPostDetailResponse', () => {
 		expect(postDetail.author).toEqual({
 			id: 7,
 			nickname: '파라디',
+			hasName: true,
 			slug: 'jetproc',
 			profileImageUrl: null,
 			description: null,
