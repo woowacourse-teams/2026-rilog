@@ -47,6 +47,22 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			const mergeFromAfterClosedToggle =
 				!backward && isToggle(block) && childContainer !== undefined && !hasVisibleChildren(block, view);
 			let boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
+			if (
+				blockNoteType === 'paragraph' &&
+				blockContent.node.content.size === 0 &&
+				!childContainer &&
+				boundary.depth > 1 &&
+				boundary.parent.type.name === 'blockGroup' &&
+				boundary.parent.childCount === 1
+			) {
+				const parent = getBlockInfoFromResolvedPos(doc.resolve(boundary.before(boundary.depth - 1)));
+				if (parent.isBlockContainer && isToggle(parent) && hasVisibleChildren(parent, view)) {
+					tr.delete(boundary.before(), boundary.after());
+					editor.setTextCursorPosition(getNodeId(parent.bnBlock.node, doc), 'end');
+					finishKeyboardEdit(tr);
+					return true;
+				}
+			}
 			if (mergeFromAfterClosedToggle) {
 				// Skip the hidden child group and continue at the next ancestor's sibling.
 				while (!boundary.nodeAfter && boundary.depth > 1) {
@@ -121,9 +137,31 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 		});
 	};
 
+	const preserveToggleTitleWrapper = (event: InputEvent) => {
+		if (event.defaultPrevented || !event.cancelable || event.isComposing || !event.inputType.startsWith('delete')) {
+			return;
+		}
+		const [range] = event.getTargetRanges();
+		const view = editor.prosemirrorView;
+		if (!range || !view.dom.contains(range.startContainer) || !view.dom.contains(range.endContainer)) return;
+
+		editor.transact((tr) => {
+			const block = getBlockInfoFromSelection(tr);
+			if (!block.isBlockContainer || !isToggle(block) || block.blockContent.node.content.size === 0) return;
+			const from = view.posAtDOM(range.startContainer, range.startOffset);
+			const to = view.posAtDOM(range.endContainer, range.endOffset);
+			if (from !== block.blockContent.beforePos + 1 || to !== block.blockContent.afterPos - 1) return;
+
+			// Native deletion can flatten the toggle DOM when the last title text is removed.
+			event.preventDefault();
+			tr.delete(from, to);
+		});
+	};
+
 	return {
 		key: 'rilog-preserve-editor-delete',
 		runsBefore: ['nodeSelectionKeyboard'],
+		mount: ({ dom, signal }) => dom.addEventListener('beforeinput', preserveToggleTitleWrapper, { signal }),
 		keyboardShortcuts: {
 			Backspace: () => handleDelete(true),
 			Delete: () => handleDelete(false),
