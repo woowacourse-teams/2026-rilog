@@ -1,7 +1,9 @@
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
+import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
+import { buildFeedPageHref } from '@/features/post-feed/lib/feed-pagination';
 import { POST_FEED_SCROLL_TARGET_ID } from '@/features/post-feed/lib/navigate-feed-filter';
 import PostFeedGrid from '@/features/post-feed/ui/PostFeedGrid';
 import PostFeedSkeleton from '@/features/post-feed/ui/PostFeedSkeleton';
@@ -16,24 +18,32 @@ const POST_FEED_CATEGORIES_ID = 'post-feed-categories';
 
 interface PostFeedProps {
 	filters: FullFeedPostsFilters;
+	initialPage?: number;
 }
 
-async function PostFeedContent({ filters }: Pick<PostFeedProps, 'filters'>) {
+async function PostFeedContent({ filters, initialPage = 0 }: PostFeedProps) {
 	const queryClient = new QueryClient();
-	const queryOptions = fullFeedPostsQueryOptions(filters);
+	const queryOptions = fullFeedPostsQueryOptions({ ...filters, initialPage });
 
-	await prefetchFullFeedPostsQuery(queryClient, filters);
+	await prefetchFullFeedPostsQuery(queryClient, { ...filters, initialPage });
 
 	const initialRequestFailed = queryClient.getQueryState(queryOptions.queryKey)?.status === 'error';
+	const firstPage = queryClient.getQueryData(queryOptions.queryKey)?.pages[0];
+	if (initialPage > 0 && firstPage?.data?.posts.length === 0) notFound();
 
 	return (
 		<HydrationBoundary state={dehydrate(queryClient)}>
-			<PostFeedGrid initialFilters={filters} initialRequestFailed={initialRequestFailed} />
+			<PostFeedGrid
+				key={buildFeedPageHref(filters, initialPage + 1)}
+				initialFilters={filters}
+				initialPage={initialPage}
+				initialRequestFailed={initialRequestFailed}
+			/>
 		</HydrationBoundary>
 	);
 }
 
-export default function PostFeed({ filters }: PostFeedProps) {
+export default function PostFeed({ filters, initialPage = 0 }: PostFeedProps) {
 	return (
 		<>
 			<header className="flex min-h-72 items-center justify-center px-6 py-16 sm:min-h-96 md:py-24">
@@ -51,7 +61,7 @@ export default function PostFeed({ filters }: PostFeedProps) {
 			<PostFeedHeader id={POST_FEED_CATEGORIES_ID} />
 			<div className="min-h-dvh">
 				<Suspense fallback={<PostFeedSkeleton />}>
-					<PostFeedContent filters={filters} />
+					<PostFeedContent filters={filters} initialPage={initialPage} />
 				</Suspense>
 			</div>
 		</>

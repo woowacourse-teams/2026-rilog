@@ -4,10 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type * as ReleaseNotesModule from '@/features/release-notes/model/release-notes';
 import PostFeed from '@/widgets/post-feed/PostFeed';
 
-import FeedsPage, { dynamic } from './page';
+import FeedsPage, { dynamic, generateMetadata } from './page';
 
 vi.mock('next/navigation', () => ({
 	useRouter: () => ({ replace: vi.fn() }),
+	notFound: () => {
+		throw new Error('NEXT_NOT_FOUND');
+	},
 }));
 
 vi.mock('@/widgets/post-feed/PostFeed', () => ({
@@ -25,6 +28,19 @@ vi.mock('@/features/release-notes/model/release-notes', async (importOriginal) =
 }));
 
 describe('FeedsPage', () => {
+	it('두 번째 URL 페이지를 API의 시작 페이지 1로 전달한다', async () => {
+		render(await FeedsPage({ searchParams: Promise.resolve({ page: '2' }) }));
+		expect(vi.mocked(PostFeed).mock.calls.at(-1)?.[0]).toMatchObject({ initialPage: 1 });
+		expect((await generateMetadata({ searchParams: Promise.resolve({ page: '2' }) })).alternates?.canonical).toBe(
+			'/feeds?page=2',
+		);
+	});
+
+	it('잘못된 페이지는 본문과 메타데이터에서 notFound로 처리한다', async () => {
+		await expect(FeedsPage({ searchParams: Promise.resolve({ page: '0' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+		await expect(generateMetadata({ searchParams: Promise.resolve({ page: '0' }) })).rejects.toThrow('NEXT_NOT_FOUND');
+	});
+
 	it('최신 피드를 위해 동적으로 렌더링한다', () => {
 		expect(dynamic).toBe('force-dynamic');
 	});
@@ -47,6 +63,7 @@ describe('FeedsPage', () => {
 
 			expect(vi.mocked(PostFeed).mock.calls.at(-1)?.[0]).toEqual({
 				filters: { blogType: expectedBlogType, category: expectedCategory },
+				initialPage: 0,
 			});
 			expect(screen.getByRole('dialog', { name: '업데이트 안내' })).toBeVisible();
 		},

@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { analytics } from '@/features/analytics/model/events';
 import { buildFeedFilterHref, parseFeedFilters } from '@/features/post-feed/lib/feed-filter';
@@ -31,6 +31,7 @@ const SUB_MENUS = [
 ] as const;
 
 export default function PageNavigation() {
+	const router = useRouter();
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
 	const postsCount = useSidebarPostsCount();
@@ -56,7 +57,7 @@ export default function PageNavigation() {
 		isFeedPage
 			? (event: { preventDefault: () => void }) => {
 					event.preventDefault();
-					navigateFeedFilter(href);
+					navigateFeedFilter(href, (nextHref) => router.push(nextHref, { scroll: false }));
 				}
 			: undefined;
 	const feedHref = buildFeedFilterHref(currentFeedSearchParams, { blogType: undefined });
@@ -66,6 +67,7 @@ export default function PageNavigation() {
 		<nav aria-label="주요 메뉴" className="pt-2">
 			<SidebarNavigationLink
 				href={feedHref}
+				prefetchType="none"
 				onClick={isFeedCurrent ? undefined : () => analytics.sidebarFeedFilterClicked({ feedScope: 'ALL' })}
 				scroll={!isFeedPage}
 				onNavigate={handleFeedNavigation(feedHref)}
@@ -84,6 +86,7 @@ export default function PageNavigation() {
 						<li key={blogType}>
 							<SidebarNavigationLink
 								href={href}
+								prefetchType="none"
 								onClick={isCurrent ? undefined : () => analytics.sidebarFeedFilterClicked({ feedScope: blogType })}
 								scroll={!isFeedPage}
 								onNavigate={handleFeedNavigation(href)}
