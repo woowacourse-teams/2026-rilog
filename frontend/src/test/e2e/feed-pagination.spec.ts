@@ -44,7 +44,11 @@ const focusNextFeedPage = async (page: Page) => {
 };
 
 const expectMetadata = async (page: Page, canonicalPath: string, noindex = false) => {
-	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://www.rilog.kr${canonicalPath}`);
+	await expect
+		.poll(() =>
+			page.locator('link[rel="canonical"]').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+		)
+		.toEqual([`https://www.rilog.kr${canonicalPath}`]);
 	await expect
 		.poll(() =>
 			page
@@ -147,7 +151,8 @@ test('후속 페이지 직접 진입·다음·이전·history·새로고침에�
 
 test('정렬·카테고리·사이드바 범위 변경은 page를 초기화하고 검색 메타데이터를 갱신한다', async ({ page }) => {
 	const { unexpectedRequests } = await prepareFeed(page);
-	await page.goto('/feeds?page=2');
+	await Promise.all([page.waitForResponse('https://api.rilog.test/v1/auth/token/refresh'), page.goto('/feeds?page=2')]);
+	await expectMetadata(page, '/feeds?page=2');
 	await page.getByRole('combobox').selectOption('latest');
 	await expect(page).toHaveURL('/feeds?order=latest');
 	await expect(page.getByRole('heading', { name: '피드 글 1001', exact: true })).toBeVisible();
