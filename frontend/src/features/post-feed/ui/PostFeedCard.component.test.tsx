@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { PostFeedItem } from '@/domains/post/model/post';
@@ -23,6 +24,23 @@ const PERSONAL_POST: PostFeedItem = {
 
 describe('PostFeedCard', () => {
 	beforeEach(() => window.sessionStorage.clear());
+
+	it('서버 HTML에서 첫 카드만 이미지를 즉시 높은 우선순위로 요청한다', () => {
+		const html = renderToStaticMarkup(
+			<ul>
+				<PostFeedCard post={PERSONAL_POST} position={1} />
+				<PostFeedCard post={{ ...PERSONAL_POST, id: 18 }} position={2} />
+			</ul>,
+		);
+		const document = new DOMParser().parseFromString(html, 'text/html');
+		const images = document.querySelectorAll('img[alt="함께 기록하는 방법 썸네일"]');
+
+		expect(images).toHaveLength(2);
+		expect(images[0]?.getAttribute('loading')).toBe('eager');
+		expect(images[0]?.getAttribute('fetchpriority')).toBe('high');
+		expect(images[1]?.getAttribute('loading')).toBe('lazy');
+		expect(images[1]?.getAttribute('fetchpriority')).toBe('auto');
+	});
 
 	it('개인 글 카드와 작성자 프로필을 각각 상세와 개인 홈으로 연결한다', () => {
 		render(

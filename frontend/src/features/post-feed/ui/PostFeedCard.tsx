@@ -36,6 +36,7 @@ export default function PostFeedCard({ post, position }: PostFeedCardProps) {
 						src={post.thumbnailUrl}
 						fallbackSrc={POST_THUMBNAIL_FALLBACK_URL}
 						alt={`${post.title} 썸네일`}
+						priority={position === 1}
 						width={640}
 						height={360}
 						className="size-full object-cover"
