@@ -153,6 +153,8 @@ test('정렬·카테고리·사이드바 범위 변경은 page를 초기화하�
 	const { unexpectedRequests } = await prepareFeed(page);
 	await page.goto('/feeds?page=2');
 	await expectMetadata(page, '/feeds?page=2');
+	// 포인터가 사이드바에 있으면 펼쳐진 메뉴가 정렬 선택을 가린다.
+	await page.mouse.move(await page.evaluate(() => window.innerWidth / 2), 0);
 	await page.getByRole('combobox').click();
 	await page.keyboard.press('ArrowDown');
 	await page.keyboard.press('Enter');
