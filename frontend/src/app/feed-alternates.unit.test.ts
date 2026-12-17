@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { metadata as aboutMetadata } from '@/app/(shell-free)/about/page';
 import { createBlogMetadata } from '@/app/(with-sidebar)/(with-footer)/blog/[slug]/metadata';
 import { createPostMetadata } from '@/app/(with-sidebar)/(with-footer)/blog/[slug]/posts/[postId]/metadata';
-import { metadata as feedsMetadata } from '@/app/(with-sidebar)/(with-footer)/feeds/page';
+import { createFeedMetadata } from '@/app/(with-sidebar)/(with-footer)/feeds/metadata';
 import { metadata as theRilogMetadata } from '@/app/(with-sidebar)/(with-footer)/the-rilog/page';
 import { createPostDetailFixture } from '@/test/fixtures/post-detail';
 
@@ -18,6 +18,7 @@ const blog = {
 	coverImageUrl: null,
 } as const;
 
+const feedsMetadata = createFeedMetadata({}, 1);
 const post = createPostDetailFixture({ id: 42 });
 
 describe('페이지 피드 탐색 링크', () => {
