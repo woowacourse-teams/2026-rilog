@@ -1,3 +1,4 @@
+import { buildRss, RSS_HEADERS } from '@/domains/post/lib/post-rss';
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
 import { selectBlogRssPosts } from '@/features/blog-profile/lib/select-blog-rss-posts';
 import type { NormalizedApiError } from '@/shared/api/api-error';
@@ -8,7 +9,6 @@ import { InvalidApiResponseError } from '@/shared/api/response-validation';
 import { apiErrorReporter } from '@/shared/error-tracking/api-error-reporter-instance';
 import { buildBlogHomePath } from '@/shared/routes/app-routes';
 import { SITE_NAME } from '@/shared/seo/create-social-metadata';
-import { buildRss, RSS_HEADERS } from '@/shared/seo/rss';
 
 interface BlogRssContext {
 	params: Promise<{ slug: string }>;

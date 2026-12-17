@@ -1,14 +1,15 @@
 import { buildPostDetailPath } from '@/shared/routes/app-routes';
+import { toAbsoluteSiteUrl } from '@/shared/seo/site-url';
 import { parseApiUtcDate } from '@/shared/utils/parse-api-utc-date';
 
-import { toAbsoluteSiteUrl } from './site-url';
+import { resolvePostAuthorName } from './resolve-post-author-name';
 
 interface RssItem {
 	postId: number;
 	title: string | null;
 	category?: string | null;
 	publishedAt: string;
-	author: { nickname: string | null };
+	author?: { nickname?: string | null; name?: string | null } | null;
 	owner: { slug: string };
 }
 
@@ -45,10 +46,14 @@ export const buildRss = (posts: readonly RssItem[], channel: RssChannel) => {
 			const link = toAbsoluteSiteUrl(buildPostDetailPath(post.owner.slug, String(post.postId)));
 			const pubDate = parseApiUtcDate(post.publishedAt)?.toUTCString() ?? '';
 			const title = escapeXml(post.title ?? '');
-			const nickname = post.author.nickname ?? '';
-			const author = escapeXml(nickname);
+			const { nickname, hasName } = resolvePostAuthorName({
+				nickname: post.author?.nickname?.trim(),
+				name: post.author?.name?.trim(),
+			});
+			const author = hasName ? escapeXml(nickname) : '';
 			const category = post.category ? `<category>${escapeXml(post.category)}</category>` : '';
-			const description = escapeXml(`${nickname}의 글 · ${post.category ?? ''}`.trim());
+			const attribution = hasName ? `${nickname}의 글` : '글';
+			const description = escapeXml(post.category ? `${attribution} · ${post.category}` : attribution);
 
 			return `  <item>
     <title>${title}</title>

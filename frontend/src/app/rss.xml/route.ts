@@ -1,6 +1,6 @@
+import { buildRss, RSS_HEADERS } from '@/domains/post/lib/post-rss';
 import { SITE_DESCRIPTION, SITE_NAME } from '@/shared/seo/create-social-metadata';
 import { fetchPublicFeedPosts } from '@/shared/seo/fetch-public-feed';
-import { buildRss, RSS_HEADERS } from '@/shared/seo/rss';
 
 export const revalidate = 600;
 export const dynamic = 'force-dynamic';
