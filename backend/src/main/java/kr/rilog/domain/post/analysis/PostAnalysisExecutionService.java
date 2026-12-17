@@ -80,6 +80,11 @@ class PostAnalysisExecutionService {
         });
     }
 
+    @Transactional
+    public void returnToQueueIfCurrent(ClaimedPostAnalysis claim, String reason) {
+        currentClaim(claim).ifPresent(entry -> entry.job().returnToQueue(reason, LocalDateTime.now(clock)));
+    }
+
     private Optional<LockedPostAndJob> currentClaim(ClaimedPostAnalysis claim) {
         return lockPostAndJob(claim.postId(), claim.jobId())
                 .filter(entry -> entry.job().ownsClaim(claim, LocalDateTime.now(clock)))

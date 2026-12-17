@@ -34,7 +34,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static java.time.ZoneOffset.UTC;
-import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.TRANSIENT;
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_CONFIGURATION_ERROR;
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
 import static kr.rilog.domain.post.entity.enums.Category.DAILY;
 import static kr.rilog.domain.post.entity.enums.Category.RETROSPECT;
 import static kr.rilog.domain.post.entity.enums.Category.TECH;
@@ -45,6 +46,9 @@ import static kr.rilog.support.fixure.PostContentFixture.content;
 import static kr.rilog.support.fixure.PostContentFixture.paragraph;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
 
@@ -101,7 +105,75 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(body).isEqualTo(INITIAL_BODY);
             return result(TECH, List.of());
-        }, clock);
+        }, clock, mock(PostAnalysisConfigurationAlert.class));
+        var recovery = new PostAnalysisRecoveryScheduler(jobs, worker, new SyncTaskExecutor(), clock);
+
+        // when
+        recovery.recover();
+
+        // then
+        assertThat(status(postId)).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    @DisplayName("Gemini 설정 오류가 발생하면 이후 점검에서는 호출하지 않고 작업을 큐에 남긴다.")
+    void pausesForConfigurationErrorWithoutConsumingRetry() {
+        // given
+        long postId = publish();
+        long jobId = jobId(postId);
+        var client = mock(PostAnalysisClient.class);
+        var alert = mock(PostAnalysisConfigurationAlert.class);
+        when(client.analyze(INITIAL_BODY)).thenThrow(
+                new PostAnalysisCallException(PROVIDER_CONFIGURATION_ERROR, "GEMINI_HTTP_403"));
+        var worker = new PostAnalysisWorker(execution, client, clock, alert);
+        worker.process(jobId);
+        clock.fix(PUBLISHED_AT.plus(Duration.ofDays(8)));
+        var recovery = new PostAnalysisRecoveryScheduler(jobs, worker, new SyncTaskExecutor(), clock);
+
+        // when
+        recovery.recover();
+
+        // then
+        assertThat(status(postId)).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("select retry_count from post_analysis_job where id = ?",
+                Integer.class, jobId)).isZero();
+        verify(client).analyze(INITIAL_BODY);
+        verify(alert).notifyOperations(jobId, "GEMINI_HTTP_403");
+    }
+
+    @Test
+    @DisplayName("키를 수정하고 워커를 재시작하면 대기 중인 작업을 복구한다.")
+    void resumesPendingJobAfterWorkerRestarts() {
+        // given
+        long postId = publish();
+        var alert = mock(PostAnalysisConfigurationAlert.class);
+        var blockedWorker = new PostAnalysisWorker(execution, body -> {
+            throw new PostAnalysisCallException(PROVIDER_CONFIGURATION_ERROR, "GEMINI_API_KEY_INVALID");
+        }, clock, alert);
+        blockedWorker.process(jobId(postId));
+        var restartedWorker = new PostAnalysisWorker(execution, body -> result(TECH, List.of()), clock, alert);
+        var recovery = new PostAnalysisRecoveryScheduler(jobs, restartedWorker, new SyncTaskExecutor(), clock);
+
+        // when
+        recovery.recover();
+
+        // then
+        assertThat(status(postId)).isEqualTo("COMPLETED");
+        assertThat(postRepository.findById(postId).orElseThrow().getCategory()).isEqualTo(TECH);
+    }
+
+    @Test
+    @DisplayName("일시적인 공급자 오류는 재시도 기한을 지나면 같은 워커가 다시 처리한다.")
+    void retriesTemporaryProviderFailureWithoutRestart() {
+        // given
+        long postId = publish();
+        var client = mock(PostAnalysisClient.class);
+        when(client.analyze(INITIAL_BODY))
+                .thenThrow(new PostAnalysisCallException(PROVIDER_UNAVAILABLE, "GEMINI_HTTP_503"))
+                .thenReturn(result(TECH, List.of()));
+        var worker = new PostAnalysisWorker(execution, client, clock, mock(PostAnalysisConfigurationAlert.class));
+        worker.process(jobId(postId));
+        clock.fix(PUBLISHED_AT.plusSeconds(60));
         var recovery = new PostAnalysisRecoveryScheduler(jobs, worker, new SyncTaskExecutor(), clock);
 
         // when
@@ -203,7 +275,7 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
 
         // when
         execution.recordFailureIfCurrent(claim,
-                new PostAnalysisCallException(TRANSIENT, "http_429", Duration.ofSeconds(90)));
+                new PostAnalysisCallException(PROVIDER_UNAVAILABLE, "GEMINI_HTTP_429", Duration.ofSeconds(90)));
 
         // then
         String waitingStatus = status(postId);

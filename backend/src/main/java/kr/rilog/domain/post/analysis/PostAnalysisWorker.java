@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_CONFIGURATION_ERROR;
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
 
 @Component
@@ -20,10 +21,12 @@ class PostAnalysisWorker {
     private final PostAnalysisExecutionService execution;
     private final PostAnalysisClient client;
     private final Clock clock;
+    private final PostAnalysisConfigurationAlert configurationAlert;
     private volatile Instant providerPausedUntil = Instant.MIN;
+    private volatile boolean providerConfigurationBlocked;
 
     boolean isProviderPaused() {
-        return clock.instant().isBefore(providerPausedUntil);
+        return providerConfigurationBlocked || clock.instant().isBefore(providerPausedUntil);
     }
 
     void process(Long jobId) {
@@ -39,11 +42,24 @@ class PostAnalysisWorker {
         try {
             result = client.analyze(claim.text());
         } catch (PostAnalysisCallException failure) {
-            pauseIfProviderUnavailable(failure);
-            execution.recordFailureIfCurrent(claim, failure);
+            handleFailure(claim, failure);
             return;
         }
         execution.completeIfCurrent(claim, result);
+    }
+
+    private void handleFailure(ClaimedPostAnalysis claim, PostAnalysisCallException failure) {
+        if (failure.kind() == PROVIDER_CONFIGURATION_ERROR) {
+            providerConfigurationBlocked = true;
+            try {
+                execution.returnToQueueIfCurrent(claim, failure.reason());
+            } finally {
+                configurationAlert.notifyOperations(claim.jobId(), failure.reason());
+            }
+            return;
+        }
+        pauseIfProviderUnavailable(failure);
+        execution.recordFailureIfCurrent(claim, failure);
     }
 
     private void pauseIfProviderUnavailable(PostAnalysisCallException failure) {

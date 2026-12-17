@@ -5,7 +5,7 @@ import java.time.Duration;
 final class PostAnalysisCallException extends RuntimeException {
 
     enum Kind {
-        TRANSIENT, INVALID_RESPONSE, PROVIDER_UNAVAILABLE, PERMANENT
+        TRANSIENT, INVALID_RESPONSE, PROVIDER_UNAVAILABLE, PROVIDER_CONFIGURATION_ERROR, PERMANENT
     }
 
     private final Kind kind;

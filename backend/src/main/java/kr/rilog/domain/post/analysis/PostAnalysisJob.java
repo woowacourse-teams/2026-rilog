@@ -137,6 +137,12 @@ public class PostAnalysisJob {
         lastFailedAt = failedAt;
     }
 
+    void returnToQueue(String reason, LocalDateTime failedAt) {
+        finishAttempt(PostAnalysisStatus.PENDING, failedAt);
+        lastFailureReason = reason;
+        lastFailedAt = failedAt;
+    }
+
     private void finishAttempt(PostAnalysisStatus nextStatus, LocalDateTime retryAt) {
         status = nextStatus;
         nextRunAt = retryAt;

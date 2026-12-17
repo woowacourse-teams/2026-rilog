@@ -10,10 +10,11 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.client.RestClient;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 
-import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_CONFIGURATION_ERROR;
 
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -46,8 +47,35 @@ class PostAnalysisWorkerConfiguration {
     private PostAnalysisClient unavailableClient(String reason) {
         log.warn("event=post_analysis_gemini_unavailable reason={}", reason);
         return text -> {
-            throw new PostAnalysisCallException(PROVIDER_UNAVAILABLE, reason);
+            throw new PostAnalysisCallException(PROVIDER_CONFIGURATION_ERROR, reason);
         };
+    }
+
+    @Bean
+    PostAnalysisConfigurationAlert postAnalysisConfigurationAlert(
+            @Value("${post.analysis.alert-webhook-url}") String webhookUrl
+    ) {
+        var requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
+        requestFactory.setReadTimeout(Duration.ofSeconds(3));
+        return new PostAnalysisConfigurationAlert(
+                RestClient.builder().requestFactory(requestFactory).build(), parseAlertWebhook(webhookUrl));
+    }
+
+    private URI parseAlertWebhook(String webhookUrl) {
+        if (webhookUrl.isBlank()) {
+            return null;
+        }
+        try {
+            URI webhook = URI.create(webhookUrl.strip());
+            if ("https".equalsIgnoreCase(webhook.getScheme()) && webhook.getHost() != null) {
+                return webhook;
+            }
+        } catch (IllegalArgumentException invalidUrl) {
+            // 웹훅 URL은 토큰을 포함하므로 원문을 로그에 남기지 않는다.
+        }
+        log.error("event=post_analysis_alert_webhook_invalid");
+        return null;
     }
 
     @Bean

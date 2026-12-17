@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.INVALID_RESPONSE;
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PERMANENT;
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_CONFIGURATION_ERROR;
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.TRANSIENT;
 
@@ -178,16 +179,19 @@ final class GeminiPostAnalysisClient implements PostAnalysisClient {
         if (status == 408 || status >= 500) {
             return new PostAnalysisCallException(TRANSIENT, reason, retryAfter(exception.getResponseHeaders()));
         }
-        if (status == 401 || status == 403 || status == 404 || hasInvalidKey(exception, status)) {
+        if (status == 401 || status == 403) {
+            return new PostAnalysisCallException(PROVIDER_CONFIGURATION_ERROR, reason);
+        }
+        if (status == 400 && hasInvalidKey(exception)) {
+            return new PostAnalysisCallException(PROVIDER_CONFIGURATION_ERROR, "GEMINI_API_KEY_INVALID");
+        }
+        if (status == 404) {
             return new PostAnalysisCallException(PROVIDER_UNAVAILABLE, reason);
         }
         return new PostAnalysisCallException(PERMANENT, reason);
     }
 
-    private static boolean hasInvalidKey(RestClientResponseException exception, int status) {
-        if (status != 400) {
-            return false;
-        }
+    private static boolean hasInvalidKey(RestClientResponseException exception) {
         try {
             JsonNode details = JSON.readTree(exception.getResponseBodyAsString()).path("error").path("details");
             for (JsonNode detail : details) {

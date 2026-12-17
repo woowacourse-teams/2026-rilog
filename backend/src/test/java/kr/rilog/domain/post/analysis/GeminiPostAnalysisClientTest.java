@@ -23,7 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.INVALID_RESPONSE;
-import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PERMANENT;
+import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_CONFIGURATION_ERROR;
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.TRANSIENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -147,7 +148,41 @@ class GeminiPostAnalysisClientTest {
         var failure = catchThrowableOfType(PostAnalysisCallException.class, () -> gemini.analyze(ARTICLE));
 
         // then
-        assertThat(failure.kind()).isEqualTo(PROVIDER_UNAVAILABLE);
+        assertThat(failure.kind()).isEqualTo(PROVIDER_CONFIGURATION_ERROR);
+        assertThat(failure).hasMessage("GEMINI_API_KEY_INVALID").hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    @DisplayName("Gemini가 요청의 인증이나 권한을 거절하면 공급자 설정 오류로 분류한다.")
+    void detectsAuthenticationOrAuthorizationFailure(int status) {
+        // given
+        server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.valueOf(status))
+                .body("private provider response"));
+
+        // when
+        var failure = catchThrowableOfType(PostAnalysisCallException.class, () -> gemini.analyze(ARTICLE));
+
+        // then
+        assertThat(failure.kind()).isEqualTo(PROVIDER_CONFIGURATION_ERROR);
+        assertThat(failure).hasMessage("GEMINI_HTTP_" + status).hasNoCause();
+    }
+
+    @Test
+    @DisplayName("키 오류가 아닌 400 응답은 해당 요청의 영구 오류로 분류한다.")
+    void detectsInvalidRequest() {
+        // given
+        server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"error":{"details":[{"reason":"INVALID_ARGUMENT"}],"message":"private request detail"}}
+                        """));
+
+        // when
+        var failure = catchThrowableOfType(PostAnalysisCallException.class, () -> gemini.analyze(ARTICLE));
+
+        // then
+        assertThat(failure.kind()).isEqualTo(PERMANENT);
         assertThat(failure).hasMessage("GEMINI_HTTP_400").hasNoCause();
     }
 
