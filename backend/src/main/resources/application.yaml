@@ -22,6 +22,9 @@ server:
   forward-headers-strategy: framework
 
 post:
+  analysis:
+    # 후속 워커 실행용 설정. 게시글 발행과 분석 작업 등록은 항상 허용한다.
+    enabled: ${POST_ANALYSIS_ENABLED:false}
   trending:
     enabled: ${POST_TRENDING_ENABLED:true}
     cron: ${POST_TRENDING_CRON:0 0 5,11,17,23 * * *}

@@ -91,6 +91,51 @@ public class PostContent {
         return value;
     }
 
+    public String extractPlainText() {
+        StringJoiner paragraphs = new StringJoiner("\n");
+        appendBlocks(value, paragraphs);
+        return paragraphs.toString();
+    }
+
+    private static void appendBlocks(JsonNode blocks, StringJoiner paragraphs) {
+        for (JsonNode block : blocks) {
+            JsonNode content = block.path(CONTENT);
+            if ("tableContent".equals(content.path(TYPE).asString(""))) {
+                for (JsonNode row : content.path("rows")) {
+                    StringJoiner cells = new StringJoiner("\t");
+                    for (JsonNode cell : row.path("cells")) {
+                        cells.add(inlineText(cell.isArray() ? cell : cell.path(CONTENT)));
+                    }
+                    addParagraph(paragraphs, cells.toString());
+                }
+            } else {
+                addParagraph(paragraphs, inlineText(content));
+            }
+            appendBlocks(block.path(CHILDREN), paragraphs);
+        }
+    }
+
+    private static String inlineText(JsonNode content) {
+        if (content.isString()) {
+            return content.asString();
+        }
+        StringBuilder text = new StringBuilder();
+        for (JsonNode part : content) {
+            switch (part.path(TYPE).asString("")) {
+                case TEXT_INLINE_TYPE -> text.append(part.path(TEXT).asString(""));
+                case LINK_INLINE_TYPE -> text.append(inlineText(part.path(CONTENT)));
+                default -> { }
+            }
+        }
+        return text.toString();
+    }
+
+    private static void addParagraph(StringJoiner paragraphs, String text) {
+        if (!text.isBlank()) {
+            paragraphs.add(text);
+        }
+    }
+
     public TextBlocks findTextBlocks(Set<String> blockIds) {
         return TextBlocks.from(extractTextBlocks())
                 .matching(blockIds);
