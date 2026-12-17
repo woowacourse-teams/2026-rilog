@@ -41,6 +41,7 @@ class SitemapServiceTest {
                 .contains("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">",
                         "<loc>https://www.rilog.kr/feeds</loc>",
                         "<loc>https://www.rilog.kr/about</loc>",
+                        "<loc>https://www.rilog.kr/guides/inline-comments</loc>",
                         "<lastmod>2026-09-21T10:00:00Z</lastmod>");
     }
 }
