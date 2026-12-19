@@ -93,6 +93,7 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
             softly.assertThat(postRepository.findById(postId).orElseThrow().getCategory()).isEqualTo(TECH);
             softly.assertThat(analysis(postId)).containsExactly(new SavedAnalysis("TECH", 75, claim.contentHash()));
             softly.assertThat(keywords(postId)).containsExactlyInAnyOrder("caffeine", "조회수 집계", "cafe", "café");
+            softly.assertThat(auditedKeywordCount(postId)).isEqualTo(4);
         });
     }
 
@@ -356,6 +357,13 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
 
     private List<String> keywords(long postId) {
         return jdbc.queryForList("select keyword from post_search_keyword where post_id = ?", String.class, postId);
+    }
+
+    private long auditedKeywordCount(long postId) {
+        return jdbc.queryForObject("""
+                select count(*) from post_search_keyword
+                where post_id = ? and created_at is not null and updated_at is not null and deleted_at is null
+                """, Long.class, postId);
     }
 
     private record SavedAnalysis(String category, int qualityScore, String contentHash) {
