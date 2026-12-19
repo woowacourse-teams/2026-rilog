@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-interface PostAnalysisJobRepository extends Repository<PostAnalysisJob, Long> {
+public interface PostAnalysisJobRepository extends Repository<PostAnalysisJob, Long> {
 
     // 호출자가 게시글을 먼저 잠근다. 기존 작업만 PK로 잠가 서로 다른 글의 첫 등록이
     // post_id 유일 인덱스의 빈 구간을 함께 잠그지 않게 한다.

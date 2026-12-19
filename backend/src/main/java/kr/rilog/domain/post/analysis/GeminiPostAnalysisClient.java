@@ -28,7 +28,7 @@ import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVI
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.TRANSIENT;
 
-final class GeminiPostAnalysisClient implements PostAnalysisClient {
+public final class GeminiPostAnalysisClient implements PostAnalysisClient {
 
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
     private static final Duration MAX_RETRY_AFTER = Duration.ofDays(7);
@@ -64,7 +64,7 @@ final class GeminiPostAnalysisClient implements PostAnalysisClient {
     private final String model;
     private final Clock clock;
 
-    GeminiPostAnalysisClient(RestClient client, String apiKey, String model, Clock clock) {
+    public GeminiPostAnalysisClient(RestClient client, String apiKey, String model, Clock clock) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalArgumentException("Gemini API 키를 설정해야 합니다.");
         }

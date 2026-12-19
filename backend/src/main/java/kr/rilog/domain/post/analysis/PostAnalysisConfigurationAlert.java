@@ -1,5 +1,6 @@
 package kr.rilog.domain.post.analysis;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
@@ -9,17 +10,13 @@ import java.net.URI;
 import java.util.Map;
 
 @Slf4j
-class PostAnalysisConfigurationAlert {
+@RequiredArgsConstructor
+public class PostAnalysisConfigurationAlert {
 
     private final RestClient client;
     private final URI webhook;
 
-    PostAnalysisConfigurationAlert(RestClient client, URI webhook) {
-        this.client = client;
-        this.webhook = webhook;
-    }
-
-    void notifyOperations(Long jobId, String reason) {
+    public void notifyOperations(Long jobId, String reason) {
         log.error("event=post_analysis_configuration_blocked jobId={} reason={}", jobId, reason);
         if (webhook == null) {
             return;

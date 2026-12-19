@@ -19,10 +19,10 @@ import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVI
 @Slf4j
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "post.analysis.enabled", havingValue = "true")
-class PostAnalysisWorkerConfiguration {
+public class PostAnalysisWorkerConfiguration {
 
     @Bean
-    PostAnalysisClient postAnalysisClient(
+    public PostAnalysisClient postAnalysisClient(
             @Value("${post.analysis.gemini.api-key}") String apiKey,
             @Value("${post.analysis.gemini.model}") String model,
             Clock clock
@@ -52,7 +52,7 @@ class PostAnalysisWorkerConfiguration {
     }
 
     @Bean
-    PostAnalysisConfigurationAlert postAnalysisConfigurationAlert(
+    public PostAnalysisConfigurationAlert postAnalysisConfigurationAlert(
             @Value("${post.analysis.alert-webhook-url}") String webhookUrl
     ) {
         var requestFactory = new SimpleClientHttpRequestFactory();
@@ -79,7 +79,7 @@ class PostAnalysisWorkerConfiguration {
     }
 
     @Bean
-    ThreadPoolTaskExecutor postAnalysisExecutor() {
+    public ThreadPoolTaskExecutor postAnalysisExecutor() {
         var executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(1);
         executor.setMaxPoolSize(1);

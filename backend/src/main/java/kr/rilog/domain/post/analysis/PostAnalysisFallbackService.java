@@ -15,17 +15,18 @@ import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
 
 @Service
 @RequiredArgsConstructor
-class PostAnalysisFallbackService {
+public class PostAnalysisFallbackService {
 
-    private final PostAnalysisJobRepository jobs;
-    private final PostRepository posts;
-    private final PostAnalysisJobService registration;
+    private final PostAnalysisJobRepository postAnalysisJobRepository;
+    private final PostRepository postRepository;
+    private final PostAnalysisJobService postAnalysisJobService;
     private final Clock clock;
 
     @Transactional
     public void checkClassificationDeadline(Long jobId) {
-        jobs.findPostId(jobId).flatMap(this::lockPost).ifPresent(post ->
-                jobs.findByIdForUpdate(jobId).ifPresent(job -> checkClassificationDeadline(post, job))
+        postAnalysisJobRepository.findPostId(jobId).flatMap(this::lockPost).ifPresent(post ->
+                postAnalysisJobRepository.findByIdForUpdate(jobId)
+                        .ifPresent(job -> checkClassificationDeadline(post, job))
         );
     }
 
@@ -50,11 +51,11 @@ class PostAnalysisFallbackService {
         lockPost(postId)
                 .filter(Post::isIncludedInTotalCount)
                 .filter(Post::isAwaitingAutomaticCategory)
-                .filter(post -> jobs.findJobId(post.getId()).isEmpty())
-                .ifPresent(registration::onPublished);
+                .filter(post -> postAnalysisJobRepository.findJobId(post.getId()).isEmpty())
+                .ifPresent(postAnalysisJobService::onPublished);
     }
 
     private Optional<Post> lockPost(Long postId) {
-        return posts.findForUpdateByIdAndStatusAndDeletedAtIsNull(postId, PUBLISHED);
+        return postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(postId, PUBLISHED);
     }
 }

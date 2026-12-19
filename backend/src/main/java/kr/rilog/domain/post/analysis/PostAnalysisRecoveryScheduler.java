@@ -18,32 +18,36 @@ import static org.springframework.transaction.event.TransactionPhase.AFTER_COMMI
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "post.analysis.enabled", havingValue = "true")
-class PostAnalysisRecoveryScheduler {
+public class PostAnalysisRecoveryScheduler {
 
     private static final PageRequest BATCH = PageRequest.of(0, 16);
 
-    private final PostAnalysisJobRepository jobs;
+    private final PostAnalysisJobRepository postAnalysisJobRepository;
     private final PostAnalysisWorker worker;
     private final TaskExecutor executor;
     private final Clock clock;
 
-    PostAnalysisRecoveryScheduler(PostAnalysisJobRepository jobs, PostAnalysisWorker worker,
-                                  @Qualifier("postAnalysisExecutor") TaskExecutor executor, Clock clock) {
-        this.jobs = jobs;
+    public PostAnalysisRecoveryScheduler(
+            PostAnalysisJobRepository postAnalysisJobRepository,
+            PostAnalysisWorker worker,
+            @Qualifier("postAnalysisExecutor") TaskExecutor executor,
+            Clock clock
+    ) {
+        this.postAnalysisJobRepository = postAnalysisJobRepository;
         this.worker = worker;
         this.executor = executor;
         this.clock = clock;
     }
 
     @TransactionalEventListener(phase = AFTER_COMMIT)
-    void onRequested(PostAnalysisRequestedEvent event) {
+    public void onRequested(PostAnalysisRequestedEvent event) {
         submit(event.jobId());
     }
 
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000)
-    void recover() {
+    public void recover() {
         if (!worker.isProviderPaused()) {
-            jobs.findDueJobIds(LocalDateTime.now(clock), BATCH).forEach(this::submit);
+            postAnalysisJobRepository.findDueJobIds(LocalDateTime.now(clock), BATCH).forEach(this::submit);
         }
     }
 

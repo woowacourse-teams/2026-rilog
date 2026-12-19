@@ -14,7 +14,7 @@ import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVI
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "post.analysis.enabled", havingValue = "true")
-class PostAnalysisWorker {
+public class PostAnalysisWorker {
 
     private static final Duration PROVIDER_COOLDOWN = Duration.ofMinutes(1);
 
@@ -25,11 +25,11 @@ class PostAnalysisWorker {
     private volatile Instant providerPausedUntil = Instant.MIN;
     private volatile boolean providerConfigurationBlocked;
 
-    boolean isProviderPaused() {
+    public boolean isProviderPaused() {
         return providerConfigurationBlocked || clock.instant().isBefore(providerPausedUntil);
     }
 
-    void process(Long jobId) {
+    public void process(Long jobId) {
         if (isProviderPaused()) {
             return;
         }

@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.INVALID_RESPONSE;
 
-record PostAnalysisResult(
+public record PostAnalysisResult(
         Category recommendedCategory,
         int informationDensity,
         int specificity,
@@ -22,7 +22,7 @@ record PostAnalysisResult(
     static final int MAX_KEYWORD_LENGTH = 100;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
 
-    PostAnalysisResult {
+    public PostAnalysisResult {
         if (recommendedCategory == null || recommendedCategory == Category.UNCATEGORIZED) {
             throw new PostAnalysisCallException(INVALID_RESPONSE, "INVALID_CATEGORY");
         }
@@ -36,7 +36,7 @@ record PostAnalysisResult(
         keywords = normalizeKeywords(keywords);
     }
 
-    int qualityScore() {
+    public int qualityScore() {
         return Math.round(100f * (informationDensity + specificity + originality + 4 - repetition) / 16);
     }
 

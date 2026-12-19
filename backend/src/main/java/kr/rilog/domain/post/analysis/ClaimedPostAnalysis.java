@@ -1,6 +1,6 @@
 package kr.rilog.domain.post.analysis;
 
-record ClaimedPostAnalysis(
+public record ClaimedPostAnalysis(
         Long jobId,
         Long postId,
         long generation,

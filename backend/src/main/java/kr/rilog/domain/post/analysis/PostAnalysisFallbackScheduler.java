@@ -12,18 +12,21 @@ import java.time.LocalDateTime;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "post.analysis.fallback.enabled", havingValue = "true", matchIfMissing = true)
-class PostAnalysisFallbackScheduler {
+public class PostAnalysisFallbackScheduler {
 
     private static final PageRequest BATCH = PageRequest.of(0, 32);
 
-    private final PostAnalysisJobRepository jobs;
+    private final PostAnalysisJobRepository postAnalysisJobRepository;
     private final PostAnalysisFallbackService fallback;
     private final Clock clock;
 
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000)
-    void recover() {
-        jobs.findOverdueClassificationIds(LocalDateTime.now(clock), BATCH).forEach(fallback::checkClassificationDeadline);
-        jobs.findUnscheduledClassifications(BATCH).forEach(fallback::checkClassificationDeadline);
-        jobs.findUnregisteredPosts(BATCH).forEach(fallback::registerIfMissing);
+    public void recover() {
+        postAnalysisJobRepository.findOverdueClassificationIds(LocalDateTime.now(clock), BATCH)
+                .forEach(fallback::checkClassificationDeadline);
+        postAnalysisJobRepository.findUnscheduledClassifications(BATCH)
+                .forEach(fallback::checkClassificationDeadline);
+        postAnalysisJobRepository.findUnregisteredPosts(BATCH)
+                .forEach(fallback::registerIfMissing);
     }
 }

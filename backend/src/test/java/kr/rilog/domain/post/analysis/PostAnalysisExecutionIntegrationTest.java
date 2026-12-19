@@ -77,7 +77,7 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
     }
 
     @Test
-    @DisplayName("최신 분석 결과를 저장하면 모델 판정과 검색 키워드가 반영되고 작업이 완료된다.")
+    @DisplayName("최신 분석 결과와 검색 키워드를 저장하면 작업이 완료되고 선점이 해제된다.")
     void completesAnalysisWithCategoryScoreAndKeywords() {
         // given
         long postId = publish();
@@ -90,6 +90,7 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
         // then
         assertSoftly(softly -> {
             softly.assertThat(status(postId)).isEqualTo("COMPLETED");
+            softly.assertThat(hasActiveClaim(postId)).isFalse();
             softly.assertThat(postRepository.findById(postId).orElseThrow().getCategory()).isEqualTo(TECH);
             softly.assertThat(analysis(postId)).containsExactly(new SavedAnalysis("TECH", 75, claim.contentHash()));
             softly.assertThat(keywords(postId)).containsExactlyInAnyOrder("caffeine", "조회수 집계", "cafe", "café");
@@ -340,6 +341,13 @@ class PostAnalysisExecutionIntegrationTest extends ServiceSupport {
 
     private String status(long postId) {
         return jdbc.queryForObject("select status from post_analysis_job where post_id = ?", String.class, postId);
+    }
+
+    private boolean hasActiveClaim(long postId) {
+        return jdbc.queryForObject("""
+                select claim_token is not null or lease_until is not null
+                from post_analysis_job where post_id = ?
+                """, Boolean.class, postId);
     }
 
     private LocalDateTime nextRunAt(long postId) {

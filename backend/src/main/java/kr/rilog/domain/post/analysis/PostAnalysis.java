@@ -53,7 +53,7 @@ public class PostAnalysis {
     @Column(nullable = false)
     private LocalDateTime analyzedAt;
 
-    static PostAnalysis from(ClaimedPostAnalysis job, PostAnalysisResult result, LocalDateTime analyzedAt) {
+    public static PostAnalysis from(ClaimedPostAnalysis job, PostAnalysisResult result, LocalDateTime analyzedAt) {
         PostAnalysis analysis = new PostAnalysis();
         analysis.postId = job.postId();
         analysis.contentHash = job.contentHash();

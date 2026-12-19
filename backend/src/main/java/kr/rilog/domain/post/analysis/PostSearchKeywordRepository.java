@@ -8,11 +8,11 @@ import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
-class PostSearchKeywordRepository {
+public class PostSearchKeywordRepository {
 
     private final EntityManager entityManager;
 
-    void replaceAll(Long postId, List<String> keywords) {
+    public void replaceAll(Long postId, List<String> keywords) {
         entityManager.createQuery("delete from PostSearchKeyword keyword where keyword.id.postId = :postId")
                 .setParameter("postId", postId)
                 .executeUpdate();

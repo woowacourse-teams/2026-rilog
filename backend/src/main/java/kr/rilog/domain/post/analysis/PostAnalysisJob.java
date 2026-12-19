@@ -58,42 +58,42 @@ public class PostAnalysisJob {
 
     private LocalDateTime lastFailedAt;
 
-    PostAnalysisJob(Long postId) {
+    public PostAnalysisJob(Long postId) {
         this.postId = postId;
     }
 
-    boolean retainsInput(String hash, int version) {
+    public boolean retainsInput(String hash, int version) {
         return status != PostAnalysisStatus.CANCELLED && hash.equals(contentHash) && version == analysisVersion;
     }
 
-    void replaceInput(String hash, int version, PostAnalysisStatus nextStatus, LocalDateTime scheduledAt) {
+    public void replaceInput(String hash, int version, PostAnalysisStatus nextStatus, LocalDateTime scheduledAt) {
         contentHash = hash;
         analysisVersion = version;
         startGeneration(nextStatus, scheduledAt);
     }
 
-    void cancel() {
+    public void cancel() {
         if (status != PostAnalysisStatus.CANCELLED) {
             startGeneration(PostAnalysisStatus.CANCELLED, null);
             clearClassificationDeadline();
         }
     }
 
-    void setClassificationDeadlineIfMissing(LocalDateTime deadline) {
+    public void setClassificationDeadlineIfMissing(LocalDateTime deadline) {
         if (classificationDeadlineAt == null) {
             classificationDeadlineAt = deadline;
         }
     }
 
-    void clearClassificationDeadline() {
+    public void clearClassificationDeadline() {
         classificationDeadlineAt = null;
     }
 
-    boolean isClassificationOverdue(LocalDateTime now) {
+    public boolean isClassificationOverdue(LocalDateTime now) {
         return classificationDeadlineAt != null && !classificationDeadlineAt.isAfter(now);
     }
 
-    boolean isDue(LocalDateTime now) {
+    public boolean isDue(LocalDateTime now) {
         return switch (status) {
             case PENDING, RETRY_WAIT -> nextRunAt != null && !nextRunAt.isAfter(now);
             case PROCESSING -> leaseUntil != null && !leaseUntil.isAfter(now);
@@ -101,7 +101,7 @@ public class PostAnalysisJob {
         };
     }
 
-    void claim(String token, LocalDateTime until) {
+    public void claim(String token, LocalDateTime until) {
         if (status == PostAnalysisStatus.PROCESSING) {
             retryCount++;
         }
@@ -111,7 +111,7 @@ public class PostAnalysisJob {
         leaseUntil = until;
     }
 
-    boolean ownsClaim(ClaimedPostAnalysis claim, LocalDateTime now) {
+    public boolean ownsClaim(ClaimedPostAnalysis claim, LocalDateTime now) {
         return status == PostAnalysisStatus.PROCESSING
                 && leaseUntil != null && leaseUntil.isAfter(now)
                 && generation == claim.generation()
@@ -121,14 +121,14 @@ public class PostAnalysisJob {
                 && Objects.equals(contentHash, claim.contentHash());
     }
 
-    void complete() {
+    public void complete() {
         finishAttempt(PostAnalysisStatus.COMPLETED, null);
         clearClassificationDeadline();
         lastFailureReason = null;
         lastFailedAt = null;
     }
 
-    void recordFailure(String reason, LocalDateTime failedAt, LocalDateTime retryAt) {
+    public void recordFailure(String reason, LocalDateTime failedAt, LocalDateTime retryAt) {
         if (retryAt != null) {
             retryCount++;
         }
@@ -137,7 +137,7 @@ public class PostAnalysisJob {
         lastFailedAt = failedAt;
     }
 
-    void returnToQueue(String reason, LocalDateTime failedAt) {
+    public void returnToQueue(String reason, LocalDateTime failedAt) {
         finishAttempt(PostAnalysisStatus.PENDING, failedAt);
         lastFailureReason = reason;
         lastFailedAt = failedAt;

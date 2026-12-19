@@ -18,10 +18,15 @@ import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PERMA
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVIDER_UNAVAILABLE;
 import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
 
+/**
+ * 작업을 선점할 때 게시글과 작업 순서로 행 잠금(Lock)을 잡고, 한 워커에만 45초간 처리 권한(Lease)을 부여한다.
+ * 커밋으로 잠금을 해제한 뒤 워커가 Gemini를 호출한다. 결과 반영 시 같은 순서로 다시 잠그고
+ * 선점 토큰과 기한을 확인해 만료되거나 다른 워커에 인계된 작업의 응답을 버린다.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class PostAnalysisExecutionService {
+public class PostAnalysisExecutionService {
 
     private static final Duration LEASE = Duration.ofSeconds(45);
     private static final List<Duration> RETRY_DELAYS = List.of(
@@ -29,25 +34,27 @@ class PostAnalysisExecutionService {
     );
 
     private final PostRepository postRepository;
-    private final PostAnalysisJobRepository jobs;
-    private final PostAnalysisJobService registration;
-    private final PostAnalysisRepository analyses;
-    private final PostSearchKeywordRepository keywords;
+    private final PostAnalysisJobRepository postAnalysisJobRepository;
+    private final PostAnalysisJobService postAnalysisJobService;
+    private final PostAnalysisRepository postAnalysisRepository;
+    private final PostSearchKeywordRepository postSearchKeywordRepository;
     private final Clock clock;
 
     @Transactional
     public Optional<ClaimedPostAnalysis> claim(Long jobId) {
-        var locked = jobs.findPostId(jobId).flatMap(postId -> lockPostAndJob(postId, jobId));
+        var locked = postAnalysisJobRepository.findPostId(jobId)
+                .flatMap(postId -> lockPostAndJob(postId, jobId));
         LocalDateTime now = LocalDateTime.now(clock);
         if (locked.isEmpty() || !locked.get().job().isDue(now)) {
             return Optional.empty();
         }
 
-        var entry = locked.get();
-        PostAnalysisJob job = entry.job();
-        PostAnalysisInput input = PostAnalysisInput.from(entry.post().getContent());
+        var postAndJob = locked.get();
+        PostAnalysisJob job = postAndJob.job();
+        Post post = postAndJob.post();
+        PostAnalysisInput input = PostAnalysisInput.from(post.getContent());
         if (!job.getContentHash().equals(input.hash())) {
-            registration.onUpdated(entry.post(), true, entry.post().getContent());
+            postAnalysisJobService.onUpdated(post, true, post.getContent());
             return Optional.empty();
         }
         if (job.getStatus() == PostAnalysisStatus.PROCESSING && job.getRetryCount() >= RETRY_DELAYS.size()) {
@@ -62,18 +69,19 @@ class PostAnalysisExecutionService {
 
     @Transactional
     public void completeIfCurrent(ClaimedPostAnalysis claim, PostAnalysisResult result) {
-        currentClaim(claim).ifPresent(entry -> {
-            analyses.save(PostAnalysis.from(claim, result, LocalDateTime.now(clock)));
-            keywords.replaceAll(claim.postId(), result.keywords());
-            entry.post().applyAnalyzedCategory(result.recommendedCategory());
-            entry.job().complete();
+        currentClaim(claim).ifPresent(postAndJob -> {
+            postAnalysisRepository.save(PostAnalysis.from(claim, result, LocalDateTime.now(clock)));
+            postSearchKeywordRepository.replaceAll(claim.postId(), result.keywords());
+            postAndJob.post().applyAnalyzedCategory(result.recommendedCategory());
+            // 작업 완료와 함께 선점 토큰과 만료 시각을 비운다.
+            postAndJob.job().complete();
         });
     }
 
     @Transactional
     public void recordFailureIfCurrent(ClaimedPostAnalysis claim, PostAnalysisCallException failure) {
-        currentClaim(claim).ifPresent(entry -> {
-            PostAnalysisJob job = entry.job();
+        currentClaim(claim).ifPresent(postAndJob -> {
+            PostAnalysisJob job = postAndJob.job();
             LocalDateTime now = LocalDateTime.now(clock);
             Duration delay = retryDelay(job, failure);
             recordFailure(job, failure.reason(), now, delay == null ? null : now.plus(delay));
@@ -82,20 +90,23 @@ class PostAnalysisExecutionService {
 
     @Transactional
     public void returnToQueueIfCurrent(ClaimedPostAnalysis claim, String reason) {
-        currentClaim(claim).ifPresent(entry -> entry.job().returnToQueue(reason, LocalDateTime.now(clock)));
+        currentClaim(claim).ifPresent(postAndJob ->
+                postAndJob.job().returnToQueue(reason, LocalDateTime.now(clock)));
     }
 
     private Optional<LockedPostAndJob> currentClaim(ClaimedPostAnalysis claim) {
         return lockPostAndJob(claim.postId(), claim.jobId())
-                .filter(entry -> entry.job().ownsClaim(claim, LocalDateTime.now(clock)))
-                .filter(entry -> claim.contentHash().equals(PostAnalysisInput.from(entry.post().getContent()).hash()));
+                .filter(postAndJob -> postAndJob.job().ownsClaim(claim, LocalDateTime.now(clock)))
+                .filter(postAndJob -> claim.contentHash().equals(
+                        PostAnalysisInput.from(postAndJob.post().getContent()).hash()));
     }
 
     private Optional<LockedPostAndJob> lockPostAndJob(Long postId, Long jobId) {
         // 게시글 수정 경로와 잠금 순서를 맞춘다.
         return postRepository.findForUpdateByIdAndStatusAndDeletedAtIsNull(postId, PUBLISHED)
                 .filter(Post::isIncludedInTotalCount)
-                .flatMap(post -> jobs.findByIdForUpdate(jobId).map(job -> new LockedPostAndJob(post, job)));
+                .flatMap(post -> postAnalysisJobRepository.findByIdForUpdate(jobId)
+                        .map(job -> new LockedPostAndJob(post, job)));
     }
 
     private Duration retryDelay(PostAnalysisJob job, PostAnalysisCallException failure) {
