@@ -41,8 +41,8 @@ public class PostAnalysis {
     @Column(nullable = false)
     private int originality;
 
-    @Column(nullable = false)
-    private int repetition;
+    @Column(name = "repetition", nullable = false)
+    private int slopScore;
 
     @Column(nullable = false)
     private int qualityScore;
@@ -62,7 +62,7 @@ public class PostAnalysis {
         analysis.informationDensity = result.informationDensity();
         analysis.specificity = result.specificity();
         analysis.originality = result.originality();
-        analysis.repetition = result.repetition();
+        analysis.slopScore = result.slopScore();
         analysis.qualityScore = result.qualityScore();
         analysis.modelName = result.modelName();
         analysis.analyzedAt = analyzedAt;

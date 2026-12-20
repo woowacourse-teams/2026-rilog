@@ -13,7 +13,7 @@ public record PostAnalysisResult(
         int informationDensity,
         int specificity,
         int originality,
-        int repetition,
+        int slopScore,
         List<String> keywords,
         String modelName
 ) {
@@ -27,7 +27,7 @@ public record PostAnalysisResult(
             throw new PostAnalysisCallException(INVALID_RESPONSE, "INVALID_CATEGORY");
         }
         if (!isValidScore(informationDensity) || !isValidScore(specificity)
-                || !isValidScore(originality) || !isValidScore(repetition)) {
+                || !isValidScore(originality) || !isValidScore(slopScore)) {
             throw new PostAnalysisCallException(INVALID_RESPONSE, "INVALID_QUALITY_SCORE");
         }
         if (modelName == null || modelName.isBlank() || modelName.length() > 100) {
@@ -37,7 +37,11 @@ public record PostAnalysisResult(
     }
 
     public int qualityScore() {
-        return Math.round(100f * (informationDensity + specificity + originality + 4 - repetition) / 16);
+        int contentScore = informationDensity + specificity + originality;
+        if (contentScore == 0) {
+            return 0;
+        }
+        return Math.round(100f * (contentScore + 4 - slopScore) / 16);
     }
 
     private static boolean isValidScore(int score) {
