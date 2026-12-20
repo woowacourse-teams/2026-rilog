@@ -259,3 +259,21 @@ it.each([
 		expect(editor.getBlock(remainingId)).toBeDefined();
 	},
 );
+
+it.each(['Delete', 'Backspace'])('선택한 이미지를 %s로 지워도 들여쓴 문단은 남는다', (key) => {
+	setup([{ id: 'before', type: 'paragraph', content: 'before' }, image, child]);
+	editor.setTextCursorPosition('child', 'start');
+	press('Tab');
+	expect(editor.getTextCursorPosition().parentBlock?.id).toBe('image');
+	const before = editor.document;
+	editor.setTextCursorPosition('before', 'end');
+	press('Delete');
+	expect(editor.prosemirrorState.selection).toHaveProperty('node.type.name', 'image');
+
+	press(key);
+
+	expect(editor.getBlock('image')).toBeUndefined();
+	expect(editor.getBlock('child')).toEqual(before[1].children[0]);
+	editor.undo();
+	expect(editor.document).toEqual(before);
+});

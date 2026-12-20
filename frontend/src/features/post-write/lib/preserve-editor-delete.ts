@@ -26,7 +26,9 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 				if (editor.getTextCursorPosition().parentBlock?.type === 'column') return false;
 				const id = getNodeId(bnBlock.node, doc);
 				const rootGroup = doc.firstChild;
-				if (rootGroup?.childCount === 1 && rootGroup.firstChild === bnBlock.node) {
+				if (childContainer) {
+					tr.replaceWith(bnBlock.beforePos, bnBlock.afterPos, childContainer.node.content);
+				} else if (rootGroup?.childCount === 1 && rootGroup.firstChild === bnBlock.node) {
 					// Supply the required paragraph explicitly so the deletion can be undone as one edit.
 					const [paragraph] = editor.replaceBlocks([id], [{ type: 'paragraph' }]).insertedBlocks;
 					editor.setTextCursorPosition(paragraph, 'start');
