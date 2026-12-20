@@ -1,4 +1,4 @@
-import { buildRss, RSS_HEADERS } from '@/domains/post/lib/post-rss';
+import { buildRss, RSS_HEADERS, toPublicRssItem } from '@/domains/post/lib/post-rss';
 import { parseBlogRouteSlug } from '@/features/blog-profile/lib/parse-blog-route-slug';
 import { selectBlogRssPosts } from '@/features/blog-profile/lib/select-blog-rss-posts';
 import type { NormalizedApiError } from '@/shared/api/api-error';
@@ -60,7 +60,7 @@ export const GET = async (_request: Request, { params }: BlogRssContext) => {
 	if (typeof name !== 'string' || !name.trim()) return invalidFeedResponse('readBlogPublicProfile', blogApiPath);
 
 	const path = buildBlogHomePath(slug);
-	const xml = buildRss(posts, {
+	const xml = buildRss(posts.map(toPublicRssItem), {
 		title: `${name} | ${SITE_NAME}`,
 		path,
 		description: `${name}의 ${SITE_NAME} 블로그입니다.`,

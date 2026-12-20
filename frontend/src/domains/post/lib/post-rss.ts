@@ -2,6 +2,8 @@ import { buildPostDetailPath } from '@/shared/routes/app-routes';
 import { toAbsoluteSiteUrl } from '@/shared/seo/site-url';
 import { parseApiUtcDate } from '@/shared/utils/parse-api-utc-date';
 
+import { getVisiblePostCategoryLabel } from '../model/post';
+
 import { resolvePostAuthorName } from './resolve-post-author-name';
 
 interface RssItem {
@@ -12,6 +14,11 @@ interface RssItem {
 	author?: { nickname?: string | null; name?: string | null } | null;
 	owner: { slug: string };
 }
+
+export const toPublicRssItem = (post: RssItem): RssItem => ({
+	...post,
+	category: getVisiblePostCategoryLabel(post.category),
+});
 
 interface RssChannel {
 	title: string;

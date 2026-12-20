@@ -1,4 +1,4 @@
-import { buildRss, RSS_HEADERS } from '@/domains/post/lib/post-rss';
+import { buildRss, RSS_HEADERS, toPublicRssItem } from '@/domains/post/lib/post-rss';
 import { SITE_DESCRIPTION, SITE_NAME } from '@/shared/seo/create-social-metadata';
 import { fetchPublicFeedPosts } from '@/shared/seo/fetch-public-feed';
 
@@ -12,7 +12,7 @@ export const GET = async () => {
 	} catch {
 		return new Response('Feed unavailable', { status: 503 });
 	}
-	const xml = buildRss(posts, {
+	const xml = buildRss(posts.map(toPublicRssItem), {
 		title: SITE_NAME,
 		path: '/feeds',
 		description: SITE_DESCRIPTION,

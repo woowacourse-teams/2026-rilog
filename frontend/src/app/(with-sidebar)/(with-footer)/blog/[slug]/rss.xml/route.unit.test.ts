@@ -120,6 +120,18 @@ describe('블로그 RSS', () => {
 		});
 	});
 
+	it.each(['미분류', '알 수 없는 분류'])('%s는 카테고리와 설명에 노출하지 않는다', async (category) => {
+		mockApi(() => postsResponse([{ ...publicPost, category }]));
+
+		const response = await readRss();
+		const xml = await response.text();
+
+		expect(response.status).toBe(200);
+		expect(xml).not.toContain('<category>');
+		expect(xml).not.toContain(category);
+		expect(xml).not.toContain('의 글 ·');
+	});
+
 	it('제목과 카테고리, 작성자가 null이면 빈 제목과 기본 설명을 제공한다', async () => {
 		mockApi(() => postsResponse([{ ...publicPost, title: null, category: null, author: null }]));
 
