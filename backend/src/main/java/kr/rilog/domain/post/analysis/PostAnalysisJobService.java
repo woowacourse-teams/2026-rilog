@@ -19,6 +19,7 @@ public class PostAnalysisJobService {
 
     private static final int ANALYSIS_VERSION = 1;
     private static final Duration EDIT_DELAY = Duration.ofSeconds(60);
+    static final Duration CLASSIFICATION_TIMEOUT = Duration.ofMinutes(10);
 
     private final PostAnalysisJobRepository postAnalysisJobRepository;
     private final PostAnalysisRepository postAnalysisRepository;
@@ -27,7 +28,7 @@ public class PostAnalysisJobService {
 
     public void onPublished(Post post) {
         if (post.isIncludedInTotalCount()) {
-            schedule(new PostAnalysisJob(post.getId()), PostAnalysisInput.from(post.getContent()), Duration.ZERO);
+            schedule(post, new PostAnalysisJob(post.getId()), PostAnalysisInput.from(post.getContent()), Duration.ZERO);
         }
     }
 
@@ -40,11 +41,12 @@ public class PostAnalysisJobService {
         }
         var existing = postAnalysisJobRepository.findForUpdateByPostId(post.getId());
         PostAnalysisInput input = PostAnalysisInput.from(post.getContent());
-        if (existing.isEmpty() && previouslyEligible && input.equals(PostAnalysisInput.from(previousContent))) {
+        if (existing.isEmpty() && previouslyEligible && !post.isAwaitingAutomaticCategory()
+                && input.equals(PostAnalysisInput.from(previousContent))) {
             return;
         }
         PostAnalysisJob job = existing.orElseGet(() -> new PostAnalysisJob(post.getId()));
-        schedule(job, input, previouslyEligible ? EDIT_DELAY : Duration.ZERO);
+        schedule(post, job, input, previouslyEligible ? EDIT_DELAY : Duration.ZERO);
     }
 
     public void onDeleted(Post post) {
@@ -55,14 +57,25 @@ public class PostAnalysisJobService {
         postAnalysisJobRepository.cancelDeletedCologPosts(cologId);
     }
 
-    private void schedule(PostAnalysisJob job, PostAnalysisInput input, Duration delay) {
+    private void schedule(Post post, PostAnalysisJob job, PostAnalysisInput input, Duration delay) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean emptyInput = input.text().isBlank();
+        if (emptyInput) {
+            post.applyDefaultCategoryIfUncategorized();
+        }
+        if (post.isAwaitingAutomaticCategory()) {
+            job.setClassificationDeadlineIfMissing(now.plus(CLASSIFICATION_TIMEOUT));
+        } else {
+            job.clearClassificationDeadline();
+        }
+
         String hash = input.hash();
         if (job.retainsInput(hash, ANALYSIS_VERSION)) {
             return;
         }
 
-        PostAnalysisStatus status = nextStatus(job.getPostId(), hash, input.text().isBlank());
-        LocalDateTime nextRunAt = status == PostAnalysisStatus.PENDING ? LocalDateTime.now(clock).plus(delay) : null;
+        PostAnalysisStatus status = nextStatus(job.getPostId(), hash, emptyInput);
+        LocalDateTime nextRunAt = status == PostAnalysisStatus.PENDING ? now.plus(delay) : null;
         job.replaceInput(hash, ANALYSIS_VERSION, status, nextRunAt);
         PostAnalysisJob saved = postAnalysisJobRepository.save(job);
         if (status == PostAnalysisStatus.PENDING && delay.isZero()) {

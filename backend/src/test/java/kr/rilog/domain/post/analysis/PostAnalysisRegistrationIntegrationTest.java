@@ -57,6 +57,7 @@ import static java.time.ZoneOffset.UTC;
 import static kr.rilog.domain.post.entity.enums.Category.DAILY;
 import static kr.rilog.domain.post.entity.enums.Category.TECH;
 import static kr.rilog.domain.post.entity.enums.Category.UNCATEGORIZED;
+import static kr.rilog.domain.post.entity.enums.CategorySource.AUTO;
 import static kr.rilog.domain.post.entity.enums.PostVisibility.PRIVATE;
 import static kr.rilog.domain.post.entity.enums.PostVisibility.PUBLIC;
 import static kr.rilog.global.exception.GlobalExceptionInformation.INTERNAL_SERVER_ERROR;
@@ -81,6 +82,8 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
     @Autowired private AccessTokenProvider tokens;
     @Autowired private FeedService feeds;
     @Autowired private PostRepository postRepository;
+    @Autowired private PostAnalysisFallbackService fallback;
+    @Autowired private PostAnalysisJobRepository analysisJobs;
     @Autowired private UserRepository users;
     @Autowired private BlogRepository blogs;
     @Autowired private BlogMemberRepository members;
@@ -297,6 +300,89 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
         assertThat(pending.id()).isEqualTo(skipped.id());
         assertThat(pending.status()).isEqualTo("PENDING");
         assertThat(pending.nextRunAt()).isEqualTo(LocalDateTime.ofInstant(PUBLISHED_AT.plusSeconds(60), UTC));
+    }
+
+    @Test
+    @DisplayName("이미지만 있는 비공개 글을 공개하면 AI 요청 없이 기본 카테고리를 지정한다.")
+    void classifiesImageOnlyPostWhenItBecomesPublic(ApplicationEvents events) {
+        // given
+        var image = PostContentFixture.content(PostContentFixture.imageBlock(PostContentFixture.IMAGE_URL_A));
+        long postId = posts.publish(new PostSaveCommand(blog.getSlug(), "이미지 글", image.getContent(), null,
+                PRIVATE, null, null), writer.getId()).postId();
+        Category privateCategory = postRepository.findById(postId).orElseThrow().getCategory();
+
+        // when
+        posts.update(new PostUpdateCommand(blog.getSlug(), "이미지 글", image.getContent(), null,
+                PUBLIC, null, null, false), postId, writer.getId());
+
+        // then
+        var published = postRepository.findById(postId).orElseThrow();
+        assertSoftly(softly -> {
+            softly.assertThat(privateCategory).isEqualTo(UNCATEGORIZED);
+            softly.assertThat(published.getCategory()).isEqualTo(DAILY);
+            softly.assertThat(published.getCategorySource()).isEqualTo(AUTO);
+            softly.assertThat(job(postId).status()).isEqualTo("SKIPPED");
+            softly.assertThat(events.stream(PostAnalysisRequestedEvent.class)).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("연속 수정에도 최초 분류 기한이 유지되고 기한이 지나면 작업을 보존한 채 기본 분류를 지정한다.")
+    void unlocksCategoryAtOriginalDeadlineWithAiDisabled() {
+        // given
+        long postId = publish(PUBLIC, null);
+        Job job = job(postId);
+        clock.fix(PUBLISHED_AT.plusSeconds(599));
+        update(postId, "기한 직전에 수정한 본문", PUBLIC);
+        fallback.checkClassificationDeadline(job.id());
+        Category beforeDeadline = postRepository.findById(postId).orElseThrow().getCategory();
+        clock.fix(PUBLISHED_AT.plusSeconds(600));
+
+        // when
+        fallback.checkClassificationDeadline(job.id());
+
+        // then
+        var published = postRepository.findById(postId).orElseThrow();
+        assertSoftly(softly -> {
+            softly.assertThat(beforeDeadline).isEqualTo(UNCATEGORIZED);
+            softly.assertThat(published.getCategory()).isEqualTo(DAILY);
+            softly.assertThat(published.getCategorySource()).isEqualTo(AUTO);
+            softly.assertThat(job(postId).status()).isEqualTo("PENDING");
+            softly.assertThat(jdbc.queryForObject("select count(*) from post_analysis where post_id = ?",
+                    Long.class, postId)).isZero();
+        });
+    }
+
+    @Test
+    @DisplayName("이전 서버가 기한 없이 남긴 이미지 글 작업도 기본 분류로 복구한다.")
+    void repairsSkippedJobWithoutDeadline() {
+        // given
+        var image = PostContentFixture.content(PostContentFixture.imageBlock(PostContentFixture.IMAGE_URL_A));
+        long postId = posts.publish(new PostSaveCommand(blog.getSlug(), "이미지 글", image.getContent(), null,
+                PUBLIC, null, null), writer.getId()).postId();
+        jdbc.update("update post set category = 'UNCATEGORIZED' where id = ?", postId);
+        var scheduler = new PostAnalysisFallbackScheduler(analysisJobs, fallback, clock);
+
+        // when
+        scheduler.recover();
+
+        // then
+        assertThat(postRepository.findById(postId).orElseThrow().getCategory()).isEqualTo(DAILY);
+        assertThat(job(postId).status()).isEqualTo("SKIPPED");
+    }
+
+    @Test
+    @DisplayName("미분류인 공개 글의 작업이 누락되면 다시 등록한다.")
+    void repairsMissingJobOfUnclassifiedPost() {
+        // given
+        long postId = publish(PUBLIC, null);
+        jdbc.update("delete from post_analysis_job where post_id = ?", postId);
+
+        // when
+        fallback.registerIfMissing(postId);
+
+        // then
+        assertThat(job(postId).status()).isEqualTo("PENDING");
     }
 
     @Test

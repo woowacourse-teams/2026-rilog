@@ -23,8 +23,12 @@ server:
 
 post:
   analysis:
-    # 후속 워커 실행용 설정. 게시글 발행과 분석 작업 등록은 항상 허용한다.
+    # Gemini 호출과 분석 작업 복구만 제어한다. 작업 등록과 기본 분류는 계속 동작한다.
     enabled: ${POST_ANALYSIS_ENABLED:false}
+    alert-webhook-url: ${POST_ANALYSIS_ALERT_WEBHOOK_URL:}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.1-flash-lite}
   trending:
     enabled: ${POST_TRENDING_ENABLED:true}
     cron: ${POST_TRENDING_CRON:0 0 5,11,17,23 * * *}

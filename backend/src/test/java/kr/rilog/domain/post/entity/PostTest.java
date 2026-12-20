@@ -22,9 +22,11 @@ import java.util.Set;
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.DUPLICATED_PUBLISH;
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.RILOG_POST_PUBLISH_FORBIDDEN;
 import static kr.rilog.domain.post.entity.enums.Category.DAILY;
+import static kr.rilog.domain.post.entity.enums.Category.TECH;
 import static kr.rilog.domain.post.entity.enums.PostStatus.DRAFT;
 import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
 import static kr.rilog.domain.post.entity.enums.PostVisibility.PRIVATE;
+import static kr.rilog.domain.post.exception.PostErrorInformation.CATEGORY_CLASSIFICATION_PENDING;
 import static kr.rilog.domain.post.exception.PostErrorInformation.NOT_POST_AUTHOR;
 import static kr.rilog.domain.post.exception.PostErrorInformation.PRIVATE_POST_READ_FORBIDDEN;
 import static kr.rilog.domain.post.exception.PostErrorInformation.TEXT_BLOCK_NOT_FOUND;
@@ -91,6 +93,7 @@ class PostTest {
         Blog rilog = createRilog(writer);
         PostDetail detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), DAILY, PRIVATE, null);
         Post post = Post.createStandard(rilog, writer, detail, null);
+        post.applyAnalyzedCategory(TECH);
         PostDetail edit = new PostDetail("분류 수정", post.getContent().getContent(), DAILY, PRIVATE, null);
 
         // when
@@ -99,6 +102,39 @@ class PostTest {
         // then
         assertThat(post.getCategory()).isEqualTo(DAILY);
         assertThat(post.getCategorySource()).isEqualTo(CategorySource.MANUAL);
+    }
+
+    @Test
+    @DisplayName("첫 자동 분류 전에는 카테고리를 직접 선택할 수 없다.")
+    void rejectsManualChoiceBeforeFirstClassification() {
+        // given
+        User writer = createUser(1L);
+        Blog rilog = createRilog(writer);
+        var detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), DAILY, PRIVATE, null);
+        Post post = Post.createStandard(rilog, writer, detail, null);
+
+        // when & then
+        assertThatThrownBy(() -> post.update(detail, rilog, null, true))
+                .isInstanceOf(PostException.class)
+                .extracting("errorInformation").isEqualTo(CATEGORY_CLASSIFICATION_PENDING);
+    }
+
+    @Test
+    @DisplayName("기존 편집기가 선택값을 보내도 미분류 상태에서 본문 수정은 허용한다.")
+    void allowsLegacyBodyEditBeforeFirstClassification() {
+        // given
+        User writer = createUser(1L);
+        Blog rilog = createRilog(writer);
+        var detail = new PostDetail("일반 글", content(paragraph("본문")).getContent(), null, PRIVATE, null);
+        Post post = Post.createStandard(rilog, writer, detail, null);
+        var edit = new PostDetail("수정한 글", content(paragraph("본문 수정")).getContent(), TECH, PRIVATE, null);
+
+        // when
+        post.update(edit, rilog, null);
+
+        // then
+        assertThat(post.getCategory()).isEqualTo(Category.UNCATEGORIZED);
+        assertThat(post.getContent()).isEqualTo(PostContent.from(edit.content()));
     }
 
     @Test
