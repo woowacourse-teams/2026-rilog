@@ -232,7 +232,7 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
     }
 
     @Test
-    @DisplayName("본문을 수정했다가 마지막 분석 결과와 동일한 본문으로 되돌리면 이전 결과를 재사용한다.")
+    @DisplayName("마지막으로 분석한 본문으로 되돌리면 분석 버전이 달라도 이전 결과를 재사용한다.")
     void reusesResultWhenEditRestoresLastAnalyzedBody(ApplicationEvents events) {
         // given
         long postId = publish(PUBLIC, null);
@@ -240,7 +240,7 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
                 insert into post_analysis
                     (post_id, content_hash, analysis_version, recommended_category, information_density,
                      specificity, originality, repetition, quality_score, model_name, analyzed_at)
-                select post_id, content_hash, analysis_version, 'TECH', 4, 3, 2, 1, 75, 'test', current_timestamp
+                select post_id, content_hash, analysis_version + 1, 'TECH', 4, 3, 2, 1, 75, 'test', current_timestamp
                 from post_analysis_job where post_id = ?
                 """, postId);
         jdbc.update("update post_analysis_job set status = 'COMPLETED', next_run_at = null where post_id = ?", postId);
@@ -253,10 +253,12 @@ class PostAnalysisRegistrationIntegrationTest extends PostWebIntegrationSupport 
 
         // then
         Job restored = job(postId);
-        assertThat(beforeRestoration.status()).isEqualTo("PENDING");
-        assertThat(restored.status()).isEqualTo("COMPLETED");
-        assertThat(restored.nextRunAt()).isNull();
-        assertThat(events.stream(PostAnalysisRequestedEvent.class)).isEmpty();
+        assertSoftly(softly -> {
+            softly.assertThat(beforeRestoration.status()).isEqualTo("PENDING");
+            softly.assertThat(restored.status()).isEqualTo("COMPLETED");
+            softly.assertThat(restored.nextRunAt()).isNull();
+            softly.assertThat(events.stream(PostAnalysisRequestedEvent.class)).isEmpty();
+        });
     }
 
     @Test

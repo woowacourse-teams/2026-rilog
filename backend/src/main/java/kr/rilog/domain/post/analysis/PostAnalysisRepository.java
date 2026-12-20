@@ -4,7 +4,7 @@ import org.springframework.data.repository.Repository;
 
 public interface PostAnalysisRepository extends Repository<PostAnalysis, Long> {
 
-    boolean existsByPostIdAndContentHashAndAnalysisVersion(Long postId, String contentHash, int analysisVersion);
+    boolean existsByPostIdAndContentHash(Long postId, String contentHash);
 
     PostAnalysis save(PostAnalysis analysis);
 }

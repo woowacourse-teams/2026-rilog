@@ -70,7 +70,7 @@ public class PostAnalysisJobService {
         }
 
         String hash = input.hash();
-        if (job.retainsInput(hash, ANALYSIS_VERSION)) {
+        if (job.retainsInput(hash)) {
             return;
         }
 
@@ -87,7 +87,7 @@ public class PostAnalysisJobService {
         if (emptyInput) {
             return PostAnalysisStatus.SKIPPED;
         }
-        if (postAnalysisRepository.existsByPostIdAndContentHashAndAnalysisVersion(postId, hash, ANALYSIS_VERSION)) {
+        if (postAnalysisRepository.existsByPostIdAndContentHash(postId, hash)) {
             return PostAnalysisStatus.COMPLETED;
         }
         return PostAnalysisStatus.PENDING;

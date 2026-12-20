@@ -62,8 +62,8 @@ public class PostAnalysisJob {
         this.postId = postId;
     }
 
-    public boolean retainsInput(String hash, int version) {
-        return status != PostAnalysisStatus.CANCELLED && hash.equals(contentHash) && version == analysisVersion;
+    public boolean retainsInput(String hash) {
+        return status != PostAnalysisStatus.CANCELLED && hash.equals(contentHash);
     }
 
     public void replaceInput(String hash, int version, PostAnalysisStatus nextStatus, LocalDateTime scheduledAt) {
