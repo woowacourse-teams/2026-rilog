@@ -21,7 +21,27 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			if (!block.isBlockContainer) return false;
 
 			const { bnBlock, blockContent, childContainer, blockNoteType } = block;
-			if ('node' in selection && selection.node === blockContent.node && blockNoteType === 'image') {
+			const selectedImage = 'node' in selection && selection.node === blockContent.node && blockNoteType === 'image';
+			const emptyParagraph = selection.empty && blockNoteType === 'paragraph' && blockContent.node.content.size === 0;
+			const view = editor.prosemirrorView;
+			let boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
+			if (
+				(selectedImage || emptyParagraph) &&
+				!childContainer &&
+				boundary.depth > 1 &&
+				boundary.parent.type.name === 'blockGroup' &&
+				boundary.parent.childCount === 1
+			) {
+				const parent = getBlockInfoFromResolvedPos(doc.resolve(boundary.before(boundary.depth - 1)));
+				if (parent.isBlockContainer && isToggle(parent) && hasVisibleChildren(parent, view)) {
+					tr.delete(boundary.before(), boundary.after());
+					editor.setTextCursorPosition(getNodeId(parent.bnBlock.node, doc), 'end');
+					finishKeyboardEdit(tr);
+					return true;
+				}
+			}
+
+			if (selectedImage) {
 				// Row selection and deletion are handled by the document capture listener.
 				if (editor.getTextCursorPosition().parentBlock?.type === 'column') return false;
 				const id = getNodeId(bnBlock.node, doc);
@@ -45,26 +65,8 @@ export const preserveEditorDelete = createExtension(({ editor }) => {
 			const offset = backward ? 0 : blockContent.node.content.size;
 			if ($from.parentOffset !== offset) return false;
 
-			const view = editor.prosemirrorView;
 			const mergeFromAfterClosedToggle =
 				!backward && isToggle(block) && childContainer !== undefined && !hasVisibleChildren(block, view);
-			let boundary = doc.resolve(backward ? bnBlock.beforePos : bnBlock.afterPos);
-			if (
-				blockNoteType === 'paragraph' &&
-				blockContent.node.content.size === 0 &&
-				!childContainer &&
-				boundary.depth > 1 &&
-				boundary.parent.type.name === 'blockGroup' &&
-				boundary.parent.childCount === 1
-			) {
-				const parent = getBlockInfoFromResolvedPos(doc.resolve(boundary.before(boundary.depth - 1)));
-				if (parent.isBlockContainer && isToggle(parent) && hasVisibleChildren(parent, view)) {
-					tr.delete(boundary.before(), boundary.after());
-					editor.setTextCursorPosition(getNodeId(parent.bnBlock.node, doc), 'end');
-					finishKeyboardEdit(tr);
-					return true;
-				}
-			}
 			if (mergeFromAfterClosedToggle) {
 				// Skip the hidden child group and continue at the next ancestor's sibling.
 				while (!boundary.nodeAfter && boundary.depth > 1) {

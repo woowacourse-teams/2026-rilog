@@ -277,3 +277,19 @@ it.each(['Delete', 'Backspace'])('선택한 이미지를 %s로 지워도 들여�
 	editor.undo();
 	expect(editor.document).toEqual(before);
 });
+
+it.each(['Delete', 'Backspace'])('열린 토글의 유일한 이미지를 %s로 삭제하면 커서가 제목 끝에 남는다', (key) => {
+	setup([{ ...closedToggle, children: [image] }, after]);
+	const before = editor.document;
+	editor.setTextCursorPosition('after', 'start');
+	press('Backspace');
+	expect(editor.prosemirrorState.selection).toHaveProperty('node.type.name', 'image');
+
+	press(key);
+
+	expect(editor.document).toEqual([{ ...before[0], children: [] }, before[1]]);
+	expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+	expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+	editor.undo();
+	expect(editor.document).toEqual(before);
+});

@@ -196,12 +196,23 @@ test('열린 토글 제목 끝 Delete는 이미지 앞에서 첫 하위를 병�
 	expect((await snapshot(editor)).doc).toEqual(before.doc);
 });
 
-test('열린 토글의 마지막 블록이 이미지면 뒤 문단을 보존하고 이미지만 선택한다', async ({ page }) => {
+test('열린 토글의 마지막 이미지를 선택하고 삭제하면 뒤 문단을 보존하고 제목 끝으로 돌아간다', async ({ page }) => {
 	const editor = await openDraft(page, [toggle('target', [image('nested-image')]), paragraph('after', 'after')]);
 	await setOpen(page, true);
 	const before = await select(editor, 0, 0, 'after');
 	await page.keyboard.press('Backspace');
 	expect(await snapshot(editor)).toMatchObject({ doc: before.doc, selection: 'node', cursor: 'nested-image' });
+
+	await page.keyboard.press('Delete');
+	expect(await snapshot(editor)).toMatchObject({
+		doc: [{ ...before.doc[0], children: [] }, before.doc[1]],
+		cursor: 'target',
+		offset: 6,
+		selection: 'text',
+		focus: true,
+	});
+	await page.keyboard.press('ControlOrMeta+z');
+	expect((await snapshot(editor)).doc).toEqual(before.doc);
 });
 
 for (const count of [1, 2]) {
