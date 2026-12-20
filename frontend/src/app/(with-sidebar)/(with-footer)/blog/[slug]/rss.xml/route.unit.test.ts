@@ -97,6 +97,11 @@ describe('블로그 RSS', () => {
 	});
 
 	it.each([
+		{ label: 'title이 숫자', fields: { title: 42 } },
+		{ label: 'category가 객체', fields: { category: {} } },
+		{ label: 'author가 배열', fields: { author: [] } },
+		{ label: 'author.nickname이 숫자', fields: { author: { nickname: 12 } } },
+		{ label: 'author.name이 객체', fields: { author: { name: {} } } },
 		{ label: 'owner가 null', fields: { owner: null } },
 		{ label: 'owner가 빈 객체', fields: { owner: {} } },
 		{ label: 'postId 누락', fields: { postId: undefined } },
@@ -115,12 +120,26 @@ describe('블로그 RSS', () => {
 		});
 	});
 
+	it('제목과 카테고리, 작성자가 null이면 빈 제목과 기본 설명을 제공한다', async () => {
+		mockApi(() => postsResponse([{ ...publicPost, title: null, category: null, author: null }]));
+
+		const response = await readRss();
+		const xml = await response.text();
+
+		expect(response.status).toBe(200);
+		expect(xml).toContain('<title></title>');
+		expect(xml).not.toContain('<category>');
+		expect(xml).toContain('<description>글</description>');
+	});
+
 	it('비공개 글의 RSS 필드가 잘못되어도 공개 글을 제공한다', async () => {
 		const report = vi.spyOn(apiErrorReporter, 'report').mockImplementation(() => undefined);
 		const privatePost = {
 			...publicPost,
 			visibility: 'PRIVATE',
 			title: '비공개 글',
+			category: {},
+			author: { nickname: 12 },
 			owner: null,
 			postId: '1&2',
 			publishedAt: 'invalid',
