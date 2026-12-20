@@ -14,6 +14,10 @@ export const POST_CATEGORY_OPTIONS = [
 	{ value: 'RETROSPECT', label: '회고' },
 ] as const;
 
+// 사용자에게 보여줄 카테고리 라벨만 반환한다. 미분류·알 수 없는 값은 null로 숨긴다.
+export const getVisiblePostCategoryLabel = (category: string | null | undefined): PostCategoryLabel | null =>
+	POST_CATEGORY_OPTIONS.find(({ label }) => label === category)?.label ?? null;
+
 export type PostCategory = (typeof POST_CATEGORY_OPTIONS)[number]['value'];
 export type PostCategoryLabel = (typeof POST_CATEGORY_OPTIONS)[number]['label'];
 
@@ -23,10 +27,6 @@ export type PostCategoryResponseLabel = PostCategoryLabel | typeof UNCATEGORIZED
 
 export const isPostCategoryResponseLabel = (value: unknown): value is PostCategoryResponseLabel =>
 	value === UNCATEGORIZED_POST_CATEGORY_LABEL || POST_CATEGORY_OPTIONS.some(({ label }) => label === value);
-
-// 사용자에게 보여줄 카테고리 라벨만 반환한다. 미분류·알 수 없는 값은 null로 숨긴다.
-export const getVisiblePostCategoryLabel = (category: string | null | undefined): PostCategoryLabel | null =>
-	POST_CATEGORY_OPTIONS.find(({ label }) => label === category)?.label ?? null;
 
 export interface PostSummary {
 	id: number;
