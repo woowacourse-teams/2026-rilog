@@ -17,28 +17,47 @@ public class LogDecayTrendingScorePolicy implements TrendingScorePolicy {
     private static final double LOG_LATE_DECAY_START = Math.log1p(LATE_DECAY_START_DAYS);
     private static final double LATE_START_WEIGHT = 1 / (1 + LOG_LATE_DECAY_START / Math.log1p(7));
     private static final BigDecimal COMMENT_BONUS_RATE = new BigDecimal("0.05");
-    private static final BigDecimal TECH_COMMENT_CREDIT = BigDecimal.TEN;
+    private static final BigDecimal LEGACY_TECH_BONUS = new BigDecimal("0.50");
+    private static final BigDecimal ANALYZED_TECH_BONUS = new BigDecimal("0.30");
+    private static final BigDecimal MIN_QUALITY_WEIGHT = new BigDecimal("0.70");
+    private static final BigDecimal QUALITY_WEIGHT_PER_POINT = new BigDecimal("0.006");
 
     private final double decayLog;
+    private final boolean useAnalysis;
 
-    public LogDecayTrendingScorePolicy(double halfLifeDays) {
+    public LogDecayTrendingScorePolicy(double halfLifeDays, boolean useAnalysis) {
         if (!Double.isFinite(halfLifeDays) || halfLifeDays <= 0) {
             throw new IllegalArgumentException("트렌딩 감쇠 기준 일수는 양수여야 합니다.");
         }
         this.decayLog = Math.log1p(halfLifeDays);
+        this.useAnalysis = useAnalysis;
     }
 
     @Override
     public BigDecimal calculate(TrendingCandidate candidate, LocalDateTime evaluatedAt) {
         double elapsedDays = Math.max(0, Duration.between(candidate.publishedAt(), evaluatedAt).toSeconds() / 86_400.0);
-        BigDecimal commentCount = BigDecimal.valueOf(candidate.externalCommentCount());
-        if (candidate.category() == Category.TECH) {
-            commentCount = commentCount.add(TECH_COMMENT_CREDIT);
-        }
-        BigDecimal bonus = commentCount.multiply(COMMENT_BONUS_RATE).min(BigDecimal.ONE);
+        BigDecimal bonus = BigDecimal.valueOf(candidate.externalCommentCount())
+                .multiply(COMMENT_BONUS_RATE)
+                .add(techBonus(candidate))
+                .min(BigDecimal.ONE);
         return BigDecimal.valueOf(candidate.viewCount())
                 .multiply(BigDecimal.valueOf(timeWeight(elapsedDays)))
-                .multiply(BigDecimal.ONE.add(bonus));
+                .multiply(BigDecimal.ONE.add(bonus))
+                .multiply(qualityWeight(candidate.qualityScore()));
+    }
+
+    private BigDecimal techBonus(TrendingCandidate candidate) {
+        if (useAnalysis) {
+            return candidate.recommendedCategory() == Category.TECH ? ANALYZED_TECH_BONUS : BigDecimal.ZERO;
+        }
+        return candidate.category() == Category.TECH ? LEGACY_TECH_BONUS : BigDecimal.ZERO;
+    }
+
+    private BigDecimal qualityWeight(Integer score) {
+        if (!useAnalysis || score == null) {
+            return BigDecimal.ONE;
+        }
+        return MIN_QUALITY_WEIGHT.add(QUALITY_WEIGHT_PER_POINT.multiply(BigDecimal.valueOf(score)));
     }
 
     private double timeWeight(double elapsedDays) {
