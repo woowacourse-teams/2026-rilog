@@ -64,7 +64,7 @@ export const scrollToFeedTarget = (targetId = POST_FEED_SCROLL_TARGET_ID) => {
 	animationFrameId = window.requestAnimationFrame(animateScroll);
 };
 
-export const navigateFeedFilter = (href: string) => {
-	window.history.pushState(null, '', href);
+export const navigateFeedFilter = (href: string, navigate: (href: string) => void) => {
+	navigate(href);
 	scrollToFeedTarget();
 };

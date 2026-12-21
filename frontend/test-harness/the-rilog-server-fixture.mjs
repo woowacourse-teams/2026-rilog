@@ -7,6 +7,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 const { createTheRilogFixtureData, createTheRilogFixtureNewsContent } =
 	await import('../src/test/fixtures/the-rilog.ts');
 const { createNavigationPosts } = await import('./blog-home-navigation-fixture.ts');
+const { createFeedPaginationFixture } = await import('./feed-pagination-fixture.ts');
 const data = createTheRilogFixtureData();
 const originalFetch = globalThis.fetch;
 const envelope = (value) => Response.json({ status: 200, message: 'OK', data: value });
@@ -57,13 +58,17 @@ function postDetail(postId) {
 
 globalThis.fetch = async (input, init) => {
 	const url = new URL(input instanceof Request ? input.url : String(input));
+	const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
 	if (url.origin !== 'https://api.rilog.test') {
 		if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return originalFetch(input, init);
 		throw new Error(`Unexpected external HTTP request: ${url.origin}${url.pathname}`);
 	}
 	if (process.env.THE_RILOG_SERVER_FIXTURE_HTTP_LOG) {
-		const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
 		await appendFile(process.env.THE_RILOG_SERVER_FIXTURE_HTTP_LOG, `${method} ${url.pathname}\n`);
+	}
+	if (method === 'GET' && ['/v1/feeds/posts', '/v1/feeds/trending/posts'].includes(url.pathname)) {
+		const fixture = createFeedPaginationFixture(url);
+		return Response.json(fixture.body, { status: fixture.status });
 	}
 	const navigationBlog = url.pathname.match(/^\/v1\/blogs\/(navigation_personal|navigation_team)(\/index|\/posts)?$/);
 	if (navigationBlog) {
