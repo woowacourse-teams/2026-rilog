@@ -18,52 +18,28 @@ jobs:
       queue: max
 
     steps:
-      - name: Refresh production content over SSH
-        shell: bash
+      - name: Check SSH host fingerprint
         env:
-          FE_PROD_SSH_HOST: ${{ secrets.FE_PROD_SSH_HOST }}
-          FE_PROD_SSH_USER: ${{ secrets.FE_PROD_SSH_USER }}
-          FE_PROD_SSH_PRIVATE_KEY: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
-          FE_PROD_SSH_KNOWN_HOSTS: ${{ secrets.FE_PROD_SSH_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          for name in FE_PROD_SSH_HOST FE_PROD_SSH_USER FE_PROD_SSH_PRIVATE_KEY FE_PROD_SSH_KNOWN_HOSTS; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing repository secret: $name"
-              exit 1
+          SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+        run: test -n "$SSH_FINGERPRINT"
+
+      - name: Wait for scheduled refresh
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          script: |
+            set -eo pipefail
+            if ! systemctl cat the-rilog-refresh.service >/dev/null 2>&1; then
+              echo 'No scheduled refresh service is installed; continuing with manual refresh.'
+              exit 0
             fi
-          done
-          [[ "$FE_PROD_SSH_USER" == ubuntu ]] || { echo '::error::Expected the ubuntu deployment account'; exit 1; }
-          [[ "$FE_PROD_SSH_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || { echo '::error::Expected a hostname or IPv4 address'; exit 1; }
-          umask 077
-          SSH_DIR=$(mktemp -d "$RUNNER_TEMP/rilog-fe-ssh.XXXXXX")
-          SSH_TARGET="$FE_PROD_SSH_USER@$FE_PROD_SSH_HOST"
-          SSH_OPTIONS=(
-            -i "$SSH_DIR/key"
-            -o IdentitiesOnly=yes
-            -o BatchMode=yes
-            -o StrictHostKeyChecking=yes
-            -o UserKnownHostsFile="$SSH_DIR/known_hosts"
-            -o ConnectTimeout=15
-            -o ConnectionAttempts=1
-            -o ServerAliveInterval=10
-            -o ServerAliveCountMax=2
-          )
-          trap 'rm -rf "$SSH_DIR"' EXIT
-          printf '%s\n' "$FE_PROD_SSH_PRIVATE_KEY" | tr -d '\r' > "$SSH_DIR/key"
-          printf '%s\n' "$FE_PROD_SSH_KNOWN_HOSTS" | tr -d '\r' > "$SSH_DIR/known_hosts"
-          ssh-keygen -y -P '' -f "$SSH_DIR/key" >/dev/null
-          ssh-keygen -F "$FE_PROD_SSH_HOST" -f "$SSH_DIR/known_hosts" >/dev/null || {
-            echo '::error::Known hosts does not contain the configured host'
-            exit 1
-          }
-          ssh -T "${SSH_OPTIONS[@]}" "$SSH_TARGET" 'bash -s' <<'REMOTE'
-          set -eo pipefail
-          if systemctl cat the-rilog-refresh.service >/dev/null 2>&1; then
             for attempt in {1..190}; do
               REFRESH_STATE=$(systemctl show --property=ActiveState --value the-rilog-refresh.service)
-              if [[ "$REFRESH_STATE" == inactive || "$REFRESH_STATE" == failed ]]; then
-                break
+              if [[ "$REFRESH_STATE" == 'inactive' || "$REFRESH_STATE" == 'failed' ]]; then
+                exit 0
               fi
               if [[ "$attempt" == 190 ]]; then
                 echo 'The scheduled refresh did not finish before the wait limit.' >&2
@@ -71,11 +47,22 @@ jobs:
               fi
               sleep 2
             done
-          fi
-          cd /home/ubuntu/rilog-next
-          export NVM_DIR="$HOME/.nvm"
-          source "$NVM_DIR/nvm.sh"
-          nvm use 24.19.0 >/dev/null
-          node --env-file=.env.production.local scripts/refresh-the-rilog.mjs
-          REMOTE
+
+      - name: Capture data and verify refreshed HTML
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          script: |
+            set -eo pipefail
+            cd /home/ubuntu/rilog-next
+            export NVM_DIR="$HOME/.nvm"
+            source "$NVM_DIR/nvm.sh"
+            nvm use 24.19.0 >/dev/null
+            node --env-file=.env.production.local scripts/refresh-the-rilog.mjs
+
+      - name: Report refresh success
+        run: |
           printf '%s\n' 'The Rilog production HTML was refreshed and verified from the current backend data.' >> "$GITHUB_STEP_SUMMARY"

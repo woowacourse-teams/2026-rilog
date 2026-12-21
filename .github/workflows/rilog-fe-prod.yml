@@ -17,9 +17,6 @@ on:
       - "frontend/**"
       - ".github/workflows/rilog-fe-prod.yml"
 
-permissions:
-  contents: read
-
 concurrency:
   # Never interrupt an in-progress production deploy when a newer push arrives.
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -28,7 +25,7 @@ concurrency:
 jobs:
   build:
     name: Build Rilog FE PROD
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
 
     defaults:
       run:
@@ -56,9 +53,9 @@ jobs:
         name: Setup pnpm cache
         with:
           path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pnpm-store-
+            ${{ runner.os }}-pnpm-store-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -118,7 +115,6 @@ jobs:
   deploy:
     name: Deploy Rilog FE PROD
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     needs: build
     if: github.event_name == 'push'
     concurrency:
@@ -131,110 +127,94 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: fe-build-artifact
-          path: ${{ runner.temp }}/rilog-fe
+          path: rilog-fe
 
-      - name: Deploy to EC2 over SSH
-        shell: bash
+      - name: Check SSH host fingerprint
         env:
-          FE_PROD_SSH_HOST: ${{ secrets.FE_PROD_SSH_HOST }}
-          FE_PROD_SSH_USER: ${{ secrets.FE_PROD_SSH_USER }}
-          FE_PROD_SSH_PRIVATE_KEY: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
-          FE_PROD_SSH_KNOWN_HOSTS: ${{ secrets.FE_PROD_SSH_KNOWN_HOSTS }}
+          SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+        run: test -n "$SSH_FINGERPRINT"
+
+      - name: Transfer build artifact
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          source: rilog-fe/fe-build.tar.gz
+          target: /home/ubuntu/rilog-deploy/${{ github.run_id }}-${{ github.run_attempt }}
+          strip_components: 1
+
+      - name: Deploy to Server
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
           ENV_SECRET: ${{ secrets.ENV_PROD_FE }}
           SENTRY_WEBHOOK_CONFIG: ${{ secrets.ENV_SENTRY_WEBHOOK_FE }}
-        run: |
-          set -euo pipefail
-          for name in FE_PROD_SSH_HOST FE_PROD_SSH_USER FE_PROD_SSH_PRIVATE_KEY FE_PROD_SSH_KNOWN_HOSTS; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing repository secret: $name"
-              exit 1
-            fi
-          done
-          [[ "$FE_PROD_SSH_USER" == ubuntu ]] || { echo '::error::Expected the ubuntu deployment account'; exit 1; }
-          [[ "$FE_PROD_SSH_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || { echo '::error::Expected a hostname or IPv4 address'; exit 1; }
-          umask 077
-          SSH_DIR=$(mktemp -d "$RUNNER_TEMP/rilog-fe-ssh.XXXXXX")
-          SSH_TARGET="$FE_PROD_SSH_USER@$FE_PROD_SSH_HOST"
-          SSH_OPTIONS=(
-            -i "$SSH_DIR/key"
-            -o IdentitiesOnly=yes
-            -o BatchMode=yes
-            -o StrictHostKeyChecking=yes
-            -o UserKnownHostsFile="$SSH_DIR/known_hosts"
-            -o ConnectTimeout=15
-            -o ConnectionAttempts=1
-            -o ServerAliveInterval=10
-            -o ServerAliveCountMax=2
-          )
-          REMOTE_STAGE="/home/ubuntu/rilog-deploy/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          REMOTE_STAGE_CREATED=false
-          cleanup() {
-            local status=$?
-            trap - EXIT
-            if [[ "$REMOTE_STAGE_CREATED" == true ]]; then
-              ssh -T "${SSH_OPTIONS[@]}" "$SSH_TARGET" "rm -rf -- '$REMOTE_STAGE'" || {
-                echo '::warning::Could not remove the remote staging directory; remove it before the next deployment'
-                if [[ "$status" == 0 ]]; then status=1; fi
-              }
-            fi
-            rm -rf "$SSH_DIR"
-            exit "$status"
-          }
-          trap cleanup EXIT
-          printf '%s\n' "$FE_PROD_SSH_PRIVATE_KEY" | tr -d '\r' > "$SSH_DIR/key"
-          printf '%s\n' "$FE_PROD_SSH_KNOWN_HOSTS" | tr -d '\r' > "$SSH_DIR/known_hosts"
-          ssh-keygen -y -P '' -f "$SSH_DIR/key" >/dev/null
-          ssh-keygen -F "$FE_PROD_SSH_HOST" -f "$SSH_DIR/known_hosts" >/dev/null || {
-            echo '::error::Known hosts does not contain the configured host'
-            exit 1
-          }
-          [[ -n "$ENV_SECRET" ]] || { echo '::error::Missing ENV_PROD_FE'; exit 1; }
-          printf '%s\n%s\n' "$ENV_SECRET" "$SENTRY_WEBHOOK_CONFIG" > "$SSH_DIR/runtime.env"
-          ssh -T "${SSH_OPTIONS[@]}" "$SSH_TARGET" "umask 077 && mkdir -p '$REMOTE_STAGE' && chmod 700 '$REMOTE_STAGE'"
-          REMOTE_STAGE_CREATED=true
-          scp "${SSH_OPTIONS[@]}" \
-            "$RUNNER_TEMP/rilog-fe/fe-build.tar.gz" "$SSH_DIR/runtime.env" \
-            "$SSH_TARGET:$REMOTE_STAGE/"
-          ssh -T "${SSH_OPTIONS[@]}" "$SSH_TARGET" "bash -s -- '$REMOTE_STAGE'" <<'REMOTE'
-          set -eo pipefail
-          STAGE_DIR="$1"
-          TARGET_DIR=/home/ubuntu/rilog-next
-          export NVM_DIR="$HOME/.nvm"
-          source "$NVM_DIR/nvm.sh"
-          nvm use 24.19.0 >/dev/null
-          test "$(pnpm -v)" = 11.21.0
-          test -s "$STAGE_DIR/fe-build.tar.gz"
-          test -s "$STAGE_DIR/runtime.env"
-          tar -tzf "$STAGE_DIR/fe-build.tar.gz" >/dev/null
-          sudo -n true
-          if sudo -n systemctl cat the-rilog-refresh.timer >/dev/null 2>&1; then
-            # Restore an existing schedule even if a later deployment command fails.
-            if sudo -n systemctl is-active --quiet the-rilog-refresh.timer; then
-              trap 'sudo -n systemctl start the-rilog-refresh.timer' EXIT
-            fi
-            sudo -n systemctl stop the-rilog-refresh.timer
-            for attempt in {1..190}; do
-              REFRESH_STATE=$(sudo -n systemctl show --property=ActiveState --value the-rilog-refresh.service)
-              if [[ "$REFRESH_STATE" == inactive || "$REFRESH_STATE" == failed ]]; then
-                break
-              fi
-              if [[ "$attempt" == 190 ]]; then
-                echo 'The Rilog refresh did not finish before the deployment wait limit.' >&2
-                exit 1
-              fi
-              sleep 2
-            done
-          fi
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: ENV_SECRET,SENTRY_WEBHOOK_CONFIG
+          command_timeout: 20m
+          script: |
+            set -eo pipefail
+            TARGET_DIR="/home/ubuntu/rilog-next"
+            STAGE_DIR="/home/ubuntu/rilog-deploy/${{ github.run_id }}-${{ github.run_attempt }}"
+            export NVM_DIR="$HOME/.nvm"
+            source "$NVM_DIR/nvm.sh"
+            nvm use 24.19.0 >/dev/null
+            test -s "$STAGE_DIR/fe-build.tar.gz"
+            test -n "$ENV_SECRET"
+            tar -tzf "$STAGE_DIR/fe-build.tar.gz" >/dev/null
 
-          # Keep the post HTML cache outside .next, as in the existing deployment.
-          mkdir -p "$TARGET_DIR"
-          rm -rf "$TARGET_DIR/.next" "$TARGET_DIR/public"
-          tar -xzf "$STAGE_DIR/fe-build.tar.gz" -C "$TARGET_DIR"
-          cd "$TARGET_DIR"
-          install -m 600 "$STAGE_DIR/runtime.env" .env.production.local
-          rm -f "$STAGE_DIR/runtime.env"
-          pnpm install --prod --frozen-lockfile
-          pm2 reload ecosystem.config.cjs --update-env || pm2 start ecosystem.config.cjs
-          pm2 save
-          bash scripts/install-the-rilog-timer.sh
-          REMOTE
+            # Check timer installation privileges before changing the running deployment.
+            sudo -n true
+            if sudo -n systemctl cat the-rilog-refresh.timer >/dev/null 2>&1; then
+              # Restore scheduling even if a later deployment command fails.
+              if sudo -n systemctl is-active --quiet the-rilog-refresh.timer; then
+                trap 'sudo -n systemctl start the-rilog-refresh.timer' EXIT
+              fi
+              sudo -n systemctl stop the-rilog-refresh.timer
+              # Let an existing refresh finish before replacing its snapshot and page files.
+              for attempt in {1..190}; do
+                REFRESH_STATE=$(sudo -n systemctl show --property=ActiveState --value the-rilog-refresh.service)
+                if [[ "$REFRESH_STATE" == 'inactive' || "$REFRESH_STATE" == 'failed' ]]; then
+                  break
+                fi
+                if [[ "$attempt" == 190 ]]; then
+                  echo 'The Rilog refresh did not finish before the deployment wait limit.' >&2
+                  exit 1
+                fi
+                sleep 2
+              done
+            fi
+
+            # 0. 이전 빌드 산출물 정리 (게시글 본문 HTML 캐시는 .next 밖에 유지)
+            mkdir -p "$TARGET_DIR"
+            rm -rf "$TARGET_DIR/.next"
+            rm -rf "$TARGET_DIR/public"
+
+            # 1. 대상 디렉터리 생성 및 압축 해제
+            mkdir -p $TARGET_DIR
+            tar -xzf "$STAGE_DIR/fe-build.tar.gz" -C $TARGET_DIR
+            rm -rf "$STAGE_DIR"
+
+            cd $TARGET_DIR
+
+            # 런타임 전용 secret. 빌드 artifact에는 포함하지 않는다.
+            umask 077
+            install -m 600 /dev/null .env.production.local
+            printf '%s\n%s\n' "$ENV_SECRET" "$SENTRY_WEBHOOK_CONFIG" > .env.production.local
+
+            # 2. EC2 서버에서 의존성 설치 (실행 환경 호환성 문제 우회)
+            npm install -g pnpm@11.21.0
+            pnpm install --prod --frozen-lockfile
+
+            # 3. pm2 재시작
+            # ecosystem.config.cjs를 사용해 프로세스 리로드 (update-env로 환경변수 갱신 보장)
+            pm2 reload ecosystem.config.cjs --update-env || pm2 start ecosystem.config.cjs
+            pm2 save
+
+            # The daily job captures data and warms only /the-rilog; it never builds or reloads PM2.
+            bash scripts/install-the-rilog-timer.sh
