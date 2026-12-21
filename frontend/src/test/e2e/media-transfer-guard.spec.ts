@@ -254,6 +254,30 @@ test('빈 줄 없이 붙어 있는 마크다운 이미지들이 포함된 텍스
 	await expect(editor).toContainText('마지막 본문');
 });
 
+test('외부 이미지와 H5·H6을 Markdown으로 붙여넣으면 이미지 가져오기 후에도 한 번에 실행 취소한다', async ({ page }) => {
+	const editor = page.getByRole('textbox', { name: '게시글 내용' });
+	await editor.click();
+	await dispatchTransfer(editor, {
+		eventType: 'paste',
+		format: 'text/plain',
+		content: '##### 첫째 제목\n###### 둘째 제목\n![사진](https://cdn.rilog.test/remote-image.png)',
+	});
+
+	const headings = editor.getByRole('heading', { level: 4 });
+	const image = editor.locator('[data-content-type="image"] img');
+	await expect(headings).toHaveText(['첫째 제목', '둘째 제목']);
+	await expect(image).toHaveAttribute('src', /\/rilog\/images\/raw\/imported\/sample\.webp(?:#1x1)?$/);
+
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(editor.locator('[data-content-type="paragraph"]')).toHaveText(['']);
+	await expect(editor.getByRole('heading')).toHaveCount(0);
+	await expect(image).toHaveCount(0);
+
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	await expect(headings).toHaveText(['첫째 제목', '둘째 제목']);
+	await expect(editor.locator('h5, h6')).toHaveCount(0);
+});
+
 test('마크다운 이미지 문법이 포함된 HTML 붙여넣기는 원래 서식을 유지한다', async ({ page }) => {
 	const editor = page.getByRole('textbox', { name: '게시글 내용' });
 	await editor.click();
