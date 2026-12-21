@@ -36,24 +36,21 @@ export default function EditPostController({
 	const [document] = useState(initialDocument);
 	const [settings, setSettings] = useState(initialPublicationSettings);
 	const updatePost = useUpdatePublishedPost(postId, settings.category);
-	const prepareSettings = async () => {
-		const category = refreshCategory ? await refreshCategory() : initialPublicationSettings.category;
-		const nextCategory = category === undefined ? settings.category : category;
-		setSettings((current) => ({ ...current, category: nextCategory }));
-		return nextCategory;
-	};
 
 	return (
 		<PostWriteWorkspace
 			publishPost={publishPost ?? updatePost}
 			initialDocument={document}
 			initialPublicationSettings={settings}
-			isCategoryEditable
+			categoryEditor={{
+				refresh: refreshCategory,
+				onRefresh: (category) => setSettings((current) => ({ ...current, category })),
+			}}
 			editorComponent={editorComponent}
 			uploadFile={uploadFile}
 			navigate={navigate}
 		>
-			{(editor) => <EditPostActions editor={editor} prepareSettings={prepareSettings} />}
+			{(editor) => <EditPostActions editor={editor} />}
 		</PostWriteWorkspace>
 	);
 }

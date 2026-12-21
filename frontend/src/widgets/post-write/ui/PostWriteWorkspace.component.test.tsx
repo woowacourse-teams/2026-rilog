@@ -1189,7 +1189,52 @@ describe('NewPostController', () => {
 		expect(screen.getByRole('combobox', { name: '카테고리' })).toHaveValue('RETROSPECT');
 	});
 
-	it('재조회 중 편집기를 닫으면 설정 열림 이벤트를 보내지 않는다', async () => {
+	it('카테고리 조회 중에도 설정을 열고 발행 위치를 변경할 수 있지만 제출은 막는다', async () => {
+		const user = userEvent.setup();
+		const pending = Promise.withResolvers<'DAILY'>();
+		const refresh = vi.fn(() => pending.promise);
+		render(editController(refresh));
+		await user.dblClick(screen.getByRole('button', { name: '수정' }));
+		expect(refresh).toHaveBeenCalledOnce();
+		const select = screen.getByRole('combobox', { name: '카테고리' });
+		expect(select).toBeDisabled();
+		expect(select).toHaveDisplayValue('카테고리 확인 중…');
+		expect(select).toHaveAttribute('aria-busy', 'true');
+		const publish = screen.getByRole('button', { name: '발행' });
+		expect(publish).toBeDisabled();
+		fireEvent.submit(select.closest('form')!);
+		expect(requestPostUpdateMock).not.toHaveBeenCalled();
+		const cologId = await selectFirstCoLog(user);
+		await user.selectOptions(screen.getByRole('combobox', { name: '챕터' }), '12');
+		await act(async () => {
+			pending.resolve('DAILY');
+			await pending.promise;
+		});
+		expect(screen.getByRole('combobox', { name: '챕터' })).toHaveValue('12');
+		expect(select).toHaveValue('DAILY');
+		expect(select).toBeEnabled();
+		expect(publish).toBeEnabled();
+		expect(screen.getByRole('combobox', { name: 'Colog' })).toHaveValue(cologId);
+	});
+
+	it('설정을 닫고 다시 열면 이전 카테고리 응답이 새 선택을 덮어쓰지 않는다', async () => {
+		const user = userEvent.setup();
+		const pending = Promise.withResolvers<'DAILY'>();
+		render(editController(vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce('DAILY')));
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		await user.click(screen.getByRole('button', { name: '취소' }));
+		await user.click(screen.getByRole('button', { name: '수정' }));
+		const select = screen.getByRole('combobox', { name: '카테고리' });
+		await user.selectOptions(select, 'RETROSPECT');
+		await act(async () => {
+			pending.resolve('DAILY');
+			await pending.promise;
+		});
+		expect(select).toHaveValue('RETROSPECT');
+		expect(postPublishSettingsOpenedMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('재조회 중 편집기를 닫으면 설정 열림 이벤트를 다시 보내지 않는다', async () => {
 		const user = userEvent.setup();
 		const pending = Promise.withResolvers<'DAILY'>();
 		const { unmount } = render(editController(() => pending.promise));
@@ -1199,7 +1244,7 @@ describe('NewPostController', () => {
 			pending.resolve('DAILY');
 			await pending.promise;
 		});
-		expect(postPublishSettingsOpenedMock).not.toHaveBeenCalled();
+		expect(postPublishSettingsOpenedMock).toHaveBeenCalledOnce();
 	});
 
 	it('수정 시 카테고리를 바꾸면 categoryChanged와 함께 새 카테고리를 보낸다', async () => {

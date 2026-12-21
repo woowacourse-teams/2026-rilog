@@ -39,6 +39,7 @@ interface PublishSettingsModalProps {
 	userSlug: string | null;
 	// 게시글 수정에서만 카테고리를 고른다. 최초 발행 글은 서버가 미분류로 저장한다.
 	isCategoryEditable?: boolean;
+	isCategoryPending?: boolean;
 	isCategoryRequired?: boolean;
 	cologError?: string;
 	publishError?: string;
@@ -78,6 +79,7 @@ export default function PublishSettingsModal({
 	isCologOptionsRefetching,
 	userSlug,
 	isCategoryEditable = false,
+	isCategoryPending = false,
 	isCategoryRequired = false,
 	cologError,
 	publishError,
@@ -119,7 +121,7 @@ export default function PublishSettingsModal({
 
 	// 제출 후 폼이 자동 초기화되지 않도록 기본 동작을 막고 발행 요청을 부모에 위임
 	const handleSubmit = () => {
-		if (isCreatingSeries) {
+		if (isCreatingSeries || isCategoryPending) {
 			return;
 		}
 
@@ -164,7 +166,7 @@ export default function PublishSettingsModal({
 			closeOnBackdrop={false}
 			isPending={isModalPending}
 			cancelAction={{}}
-			primaryAction={{ label: '발행', type: 'submit', form: PUBLISH_FORM_ID }}
+			primaryAction={{ label: '발행', type: 'submit', form: PUBLISH_FORM_ID, disabled: isCategoryPending }}
 		>
 			<form
 				id={PUBLISH_FORM_ID}
@@ -257,8 +259,9 @@ export default function PublishSettingsModal({
 									<select
 										id={id}
 										required={isCategoryRequired}
-										value={settings.category ?? ''}
-										disabled={isModalPending}
+										value={isCategoryPending ? '' : (settings.category ?? '')}
+										aria-busy={isCategoryPending}
+										disabled={isModalPending || isCategoryPending}
 										className="native-select"
 										onChange={(event) => {
 											const selectedCategory = POST_CATEGORY_OPTIONS.find(
@@ -270,9 +273,9 @@ export default function PublishSettingsModal({
 											}
 										}}
 									>
-										{settings.category === null ? (
+										{isCategoryPending || settings.category === null ? (
 											<option value="" disabled>
-												카테고리 선택
+												{isCategoryPending ? '카테고리 확인 중…' : '카테고리 선택'}
 											</option>
 										) : null}
 										{POST_CATEGORY_OPTIONS.map(({ value, label }) => (

@@ -94,6 +94,7 @@ export default function PostEditor({
 				userSlug={userSlug}
 				isCategoryEditable={isCategoryEditable}
 				isCategoryRequired={publication.isCategoryRequired}
+				isCategoryPending={publication.isCategoryPending}
 				cologError={publication.cologError}
 				publishError={publication.publishError}
 				isPublishing={publication.isPublishing}

@@ -26,7 +26,7 @@ import { useMyInfoQuery } from '@/shared/api/users/queries/my-info/use-query';
 import ConfirmModal from '@/shared/ui/modal/ConfirmModal';
 import { getImageUrl } from '@/shared/utils/get-image-url';
 
-import { usePostWriteWorkspace } from '../hooks/use-post-write-workspace';
+import { type CategoryEditor, usePostWriteWorkspace } from '../hooks/use-post-write-workspace';
 
 import PostEditor from './PostEditor';
 
@@ -36,7 +36,7 @@ interface PostWriteWorkspaceProps {
 	editorComponent?: ComponentType<PostEditorProps>;
 	initialDocument?: EditorDocument;
 	initialPublicationSettings?: PublicationSettings;
-	isCategoryEditable?: boolean;
+	categoryEditor?: CategoryEditor;
 	uploadFile?: UploadPostBodyFile;
 	navigate?: (href: string) => void;
 	onPublished?: (result: PublishPostResult, settings: PublicationSettings, document: EditorDocument) => void;
@@ -48,7 +48,7 @@ export default function PostWriteWorkspace({
 	editorComponent,
 	initialDocument,
 	initialPublicationSettings,
-	isCategoryEditable = false,
+	categoryEditor,
 	uploadFile,
 	navigate,
 	onPublished,
@@ -87,6 +87,7 @@ export default function PostWriteWorkspace({
 	}, [myCologsResponse?.data]);
 
 	const workspace = usePostWriteWorkspace({
+		categoryEditor,
 		initialDocument,
 		initialPublicationSettings,
 		userSlug,
@@ -104,7 +105,7 @@ export default function PostWriteWorkspace({
 				isCologOptionsError={myCologsOverviewQuery.isError}
 				isCologOptionsRefetching={myCologsOverviewQuery.isRefetching}
 				userSlug={userSlug}
-				isCategoryEditable={isCategoryEditable}
+				isCategoryEditable={Boolean(categoryEditor)}
 				uploadFile={uploadFile ?? uploadPostBodyFileWithApi}
 				editorComponent={editorComponent}
 				initialDocument={initialDocument}

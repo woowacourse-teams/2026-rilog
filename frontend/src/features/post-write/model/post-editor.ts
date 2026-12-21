@@ -1,7 +1,6 @@
 import type { EditorDocument } from './post-publication';
 import type { Ref } from 'react';
 
-import type { PostCategory } from '@/domains/post/model/post';
 import type { PostContentBlock } from '@/domains/post/model/post-content';
 
 export interface PostEditorHandle {
@@ -26,5 +25,5 @@ export interface PostWriteEditorContext {
 	isMediaImporting?: boolean;
 	prepareDocument: () => EditorDocument | null;
 	markClean: () => void;
-	openPublishSettings: (category?: PostCategory | null) => void;
+	openPublishSettings: () => void;
 }

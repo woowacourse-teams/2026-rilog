@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 
 import type { BlogType } from '@/domains/blog/model/blog';
 import { getAnalyticsErrorProperties } from '@/features/analytics/lib/get-analytics-error-properties';
@@ -21,7 +21,13 @@ import type {
 import { useActiveElapsedTime } from '@/shared/hooks/use-active-elapsed-time';
 import { buildPostDetailPath } from '@/shared/routes/app-routes';
 
+export interface CategoryEditor {
+	refresh?: () => Promise<PublicationSettings['category'] | undefined>;
+	onRefresh: (category: PublicationSettings['category']) => void;
+}
+
 interface UsePostWriteWorkspaceOptions {
+	categoryEditor?: CategoryEditor;
 	initialDocument?: EditorDocument;
 	initialPublicationSettings?: PublicationSettings;
 	userSlug: string | null;
@@ -31,6 +37,7 @@ interface UsePostWriteWorkspaceOptions {
 }
 
 export function usePostWriteWorkspace({
+	categoryEditor,
 	initialDocument,
 	initialPublicationSettings,
 	userSlug,
@@ -137,15 +144,41 @@ export function usePostWriteWorkspace({
 		},
 	});
 
-	const handleOpenPublishSettings = (category?: PublicationSettings['category']) => {
+	const [isCategoryPending, setIsCategoryPending] = useState(false);
+	const refreshCategory = useEffectEvent(async () => categoryEditor?.refresh?.());
+	const applyCategory = useEffectEvent((category: PublicationSettings['category']) => {
+		categoryEditor?.onRefresh(category);
+		handleCategoryChange(category);
+	});
+
+	useEffect(() => {
+		if (!isPublishModalOpen || !isCategoryPending) return;
+		let cancelled = false;
+		void refreshCategory().then(
+			(category) => {
+				if (cancelled) return;
+				if (category !== undefined) applyCategory(category);
+				setIsCategoryPending(false);
+			},
+			() => {
+				if (!cancelled) setIsCategoryPending(false);
+			},
+		);
+		return () => {
+			cancelled = true;
+		};
+	}, [isPublishModalOpen, isCategoryPending]);
+
+	const handleOpenPublishSettings = () => {
+		if (isPublishModalOpen) return;
 		const document = preparePostDocument();
 		if (document === null) {
 			analytics.postPublishValidationFailed({ invalidFields: ['title', 'body'] });
 			return;
 		}
 
-		if (initialPublicationSettings)
-			handleCategoryChange(category === undefined ? initialPublicationSettings.category : category);
+		if (initialPublicationSettings) handleCategoryChange(initialPublicationSettings.category);
+		setIsCategoryPending(Boolean(categoryEditor?.refresh));
 		openPublication(document);
 		analytics.postPublishSettingsOpened();
 	};
@@ -182,6 +215,7 @@ export function usePostWriteWorkspace({
 		},
 		publication: {
 			settings,
+			isCategoryPending,
 			isCategoryRequired: initialPublicationSettings?.category != null,
 			representativeImagePreviewUrl,
 			document: publicationDocument,
