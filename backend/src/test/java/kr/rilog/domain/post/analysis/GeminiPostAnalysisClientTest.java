@@ -28,6 +28,7 @@ import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.PROVI
 import static kr.rilog.domain.post.analysis.PostAnalysisCallException.Kind.TRANSIENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -62,6 +63,9 @@ class GeminiPostAnalysisClientTest {
                 .andExpect(jsonPath("$.contents.length()").value(1))
                 .andExpect(jsonPath("$.contents[0].parts[0].text").value(ARTICLE))
                 .andExpect(jsonPath("$.generationConfig.responseMimeType").value("application/json"))
+                .andExpect(jsonPath("$.generationConfig.responseJsonSchema.properties.slopScore.type").value("integer"))
+                .andExpect(jsonPath("$.generationConfig.responseJsonSchema.required")
+                        .value(hasItem("slopScore")))
                 .andExpect(jsonPath("$.generationConfig.responseJsonSchema.properties.keywords.maxItems").value(5))
                 .andRespond(withSuccess(response(scoreJson(
                         "4", "[\" C++ \", \"c++\", \" C# \", \"Node.js\", \" 부하   테스트 \", \"카페인\", \"초과\"]"
@@ -77,6 +81,61 @@ class GeminiPostAnalysisClientTest {
         ));
         assertThat(result.qualityScore()).isEqualTo(75);
         server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4})
+    @DisplayName("정보와 근거와 관찰이 모두 없으면 군더더기 정도와 관계없이 품질 점수가 0점이다.")
+    void givesZeroToEmptyContent(int slopScore) {
+        // given
+        String scores = """
+                {"recommendedCategory":"DAILY","informationDensity":0,"specificity":0,
+                 "originality":0,"slopScore":%d,"keywords":[]}
+                """.formatted(slopScore);
+        server.expect(requestTo(ENDPOINT)).andRespond(withSuccess(response(scores), MediaType.APPLICATION_JSON));
+
+        // when
+        var result = gemini.analyze("안녕하세요. 리로그 시작합니다!");
+
+        // then
+        assertThat(result.qualityScore()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 31", "4, 6"})
+    @DisplayName("구체적인 경험이 한 가지라도 있으면 일반 산식으로 감점과 반올림을 적용한다.")
+    void scoresBriefObservation(int slopScore, int expected) {
+        // given
+        String scores = """
+                {"recommendedCategory":"TECH","informationDensity":0,"specificity":1,
+                 "originality":0,"slopScore":%d,"keywords":[]}
+                """.formatted(slopScore);
+        server.expect(requestTo(ENDPOINT)).andRespond(withSuccess(response(scores), MediaType.APPLICATION_JSON));
+
+        // when
+        var result = gemini.analyze("캐시 적용 후 쿼리가 10회에서 1회로 줄었다.");
+
+        // then
+        assertThat(result.qualityScore()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1.5", "-1", "5"})
+    @DisplayName("감점 값이 누락되거나 유효한 정수가 아니면 분석 결과를 거절한다.")
+    void rejectsInvalidSlopScore(String score) {
+        // given
+        String field = score.isEmpty() ? "" : "\"slopScore\":" + score + ",";
+        String scores = """
+                {"recommendedCategory":"TECH","informationDensity":0,"specificity":0,
+                 "originality":0,%s"keywords":[]}
+                """.formatted(field);
+        server.expect(requestTo(ENDPOINT)).andRespond(withSuccess(response(scores), MediaType.APPLICATION_JSON));
+
+        // when
+        var failure = catchThrowableOfType(PostAnalysisCallException.class, () -> gemini.analyze(ARTICLE));
+
+        // then
+        assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE);
     }
 
     @ParameterizedTest
@@ -213,7 +272,7 @@ class GeminiPostAnalysisClientTest {
     private static String scoreJson(String informationDensity, String keywords) {
         return """
                 {"recommendedCategory":"TECH","informationDensity":%s,"specificity":3,
-                 "originality":2,"repetition":1,"keywords":%s}
+                 "originality":2,"slopScore":1,"keywords":%s}
                 """.formatted(informationDensity, keywords);
     }
 }

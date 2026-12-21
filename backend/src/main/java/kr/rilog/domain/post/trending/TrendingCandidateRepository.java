@@ -17,6 +17,7 @@ public class TrendingCandidateRepository {
     public List<TrendingCandidate> findCandidates(LocalDateTime from, LocalDateTime until) {
         return jdbcTemplate.query("""
                 SELECT p.id, p.published_at, p.category, COALESCE(v.view_count, 0) AS view_count,
+                    analysis.recommended_category, analysis.quality_score,
                     (SELECT COUNT(*) FROM comment_anchor a
                      JOIN comment_anchor_selection s ON s.id = a.comment_anchor_selection_id
                      JOIN users writer ON writer.id = a.user_id AND writer.deleted_at IS NULL
@@ -29,17 +30,24 @@ public class TrendingCandidateRepository {
                        )) AS external_comment_count
                 FROM post p
                 LEFT JOIN post_view_count v ON v.post_id = p.id
+                LEFT JOIN post_analysis_job job
+                       ON job.post_id = p.id AND job.status = 'COMPLETED'
+                LEFT JOIN post_analysis analysis
+                       ON analysis.post_id = job.post_id AND analysis.content_hash = job.content_hash
                 WHERE p.status = 'PUBLISHED' AND p.visibility = 'PUBLIC' AND p.post_type = 'STANDARD'
                   AND p.deleted_at IS NULL AND p.published_at >= ? AND p.published_at <= ?
-                """, (rs, rowNum) -> {
-            String category = rs.getString("category");
-            return new TrendingCandidate(
+                """, (rs, rowNum) -> new TrendingCandidate(
                     rs.getLong("id"),
                     rs.getTimestamp("published_at").toLocalDateTime(),
                     rs.getLong("view_count"),
                     rs.getLong("external_comment_count"),
-                    category == null ? null : Category.valueOf(category)
-            );
-        }, from, until);
+                    categoryOf(rs.getString("category")),
+                    categoryOf(rs.getString("recommended_category")),
+                    rs.getObject("quality_score", Integer.class)
+            ), from, until);
+    }
+
+    private Category categoryOf(String value) {
+        return value == null ? null : Category.valueOf(value);
     }
 }

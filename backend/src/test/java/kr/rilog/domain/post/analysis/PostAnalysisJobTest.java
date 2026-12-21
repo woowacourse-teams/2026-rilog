@@ -25,23 +25,23 @@ class PostAnalysisJobTest {
         // then
         assertThat(job.getGeneration()).isEqualTo(firstGeneration + 1);
         assertThat(job.getNextRunAt()).isNull();
-        assertThat(job.retainsInput("a".repeat(64), 1)).isFalse();
+        assertThat(job.retainsInput("a".repeat(64))).isFalse();
     }
 
     @Test
-    @DisplayName("같은 본문이라도 분석 버전이 바뀌면 기존 작업을 재사용하지 않는다.")
-    void doesNotReuseWorkForAnotherAnalysisVersion() {
+    @DisplayName("대기 중인 작업은 본문 해시가 같을 때만 재사용한다.")
+    void retainsOnlyMatchingContent() {
         // given
         PostAnalysisJob job = new PostAnalysisJob(23L);
         String hash = "a".repeat(64);
         job.replaceInput(hash, 1, PENDING, LocalDateTime.of(2026, 12, 12, 15, 0));
 
         // when
-        boolean retainsSameVersion = job.retainsInput(hash, 1);
-        boolean retainsNewVersion = job.retainsInput(hash, 2);
+        boolean sameContent = job.retainsInput(hash);
+        boolean changedContent = job.retainsInput("b".repeat(64));
 
         // then
-        assertThat(retainsSameVersion).isTrue();
-        assertThat(retainsNewVersion).isFalse();
+        assertThat(sameContent).isTrue();
+        assertThat(changedContent).isFalse();
     }
 }
