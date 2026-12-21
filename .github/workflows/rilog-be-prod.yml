@@ -92,4 +92,4 @@ jobs:
           script: |
             set -e
             cd ~
-            sudo ./deploy.sh
+            ./deploy.sh
