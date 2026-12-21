@@ -5,6 +5,7 @@
 	--post-heading-1-line-height: 1.35;
 	--post-heading-2-line-height: 1.5;
 	--post-heading-3-line-height: 1.5;
+	--post-toggle-child-start-space: 0.55rem;
 	--post-paragraph-space: 0.875rem;
 	--post-special-block-space: 1rem;
 	--post-special-block-shared-space: 0.5rem;
@@ -220,11 +221,16 @@
 		[data-content-type='bulletListItem'],
 		[data-content-type='numberedListItem'],
 		[data-content-type='checkListItem'],
-		[data-content-type='toggleListItem'],
 		[data-content-type='quote']
 	)
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-body-line-height);
+}
+
+:is(.post-detail-body, .post-write-blocknote)
+	.bn-block-content[data-content-type='toggleListItem']
+	:is(.bn-inline-content, .bn-toggle-button) {
+	line-height: 1.5;
 }
 
 :is(.post-detail-body, .post-write-blocknote) .bn-block-content {
@@ -235,6 +241,35 @@
 	.bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph'])
 	+ .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph']) {
 	margin-top: var(--post-paragraph-space);
+}
+
+:is(.post-detail-body, .post-write-blocknote)
+	.bn-block:has(> .bn-block-content > .bn-toggle-wrapper, > .bn-block-content > div > .bn-toggle-wrapper)
+	> .bn-block-group {
+	/* Separate the first child from the title without changing either line height. */
+	padding-block-start: var(--post-toggle-child-start-space);
+
+	&
+		> .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph'])
+		+ .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='paragraph']) {
+		margin-top: 0.85rem;
+	}
+}
+
+.post-detail-body .bn-toggle-wrapper > .bn-toggle-button {
+	align-self: start;
+	flex-shrink: 0;
+	margin-block-start: max(0px, calc((1lh - 24px) / 2));
+}
+
+.post-detail-body
+	.bn-block:has(> .bn-block-group > *)
+	> .bn-block-content[data-content-type='heading']
+	> div
+	> .bn-toggle-wrapper[data-show-children='true']
+	> .bn-inline-content {
+	/* Scale the extra separation for the published heading's responsive line height. */
+	margin-block-end: max(0px, calc(1lh - 1.8rem));
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -278,6 +313,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'] {
 	align-items: baseline;
+	padding-bottom: var(--post-heading-padding-override, var(--post-heading-bottom-space));
 	letter-spacing: -0.015em;
 }
 
@@ -286,14 +322,14 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading']:not([data-level]) {
 	font-size: 2.375rem;
-	padding-bottom: 0.5em;
+	--post-heading-bottom-space: 0.5em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
 	.bn-block-outer
 	> .bn-block
 	> .bn-block-content[data-content-type='heading']:not([data-level])
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-heading-1-line-height);
 }
 
@@ -302,14 +338,14 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='2'] {
 	font-size: 2rem;
-	padding-bottom: 0.45em;
+	--post-heading-bottom-space: 0.45em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
 	.bn-block-outer
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='2']
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-heading-2-line-height);
 }
 
@@ -318,14 +354,14 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='3'] {
 	font-size: 1.425rem;
-	padding-bottom: 0.35em;
+	--post-heading-bottom-space: 0.35em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
 	.bn-block-outer
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='3']
-	.bn-inline-content {
+	:is(.bn-inline-content, .bn-toggle-button) {
 	line-height: var(--post-heading-3-line-height);
 }
 
@@ -334,7 +370,7 @@
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'][data-level='4'] {
 	font-size: var(--text-title-3);
-	padding-bottom: 0.3em;
+	--post-heading-bottom-space: 0.3em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -408,7 +444,7 @@
 	)
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'] {
-	padding-bottom: 0.25em;
+	--post-heading-bottom-space: 0.25em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)
@@ -423,7 +459,7 @@
 	)
 	> .bn-block
 	> .bn-block-content[data-content-type='heading'] {
-	padding-bottom: 0.3em;
+	--post-heading-bottom-space: 0.3em;
 }
 
 :is(.post-detail-body, .post-write-blocknote)

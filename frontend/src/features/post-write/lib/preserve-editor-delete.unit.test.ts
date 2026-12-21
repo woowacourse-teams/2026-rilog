@@ -214,6 +214,52 @@ it('닫힌 중첩 제목 끝 Delete는 다음 형제가 없으면 상위의 다�
 	expect(editor.document).toEqual(before);
 });
 
+const emptyChild = { ...child, content: '' };
+
+it.each([
+	['Backspace', closedToggle, []],
+	['Delete', closedToggle, [after]],
+	['Backspace', { ...closedToggle, type: 'heading', props: { isToggleable: true, level: 1 } }, [after]],
+	['Delete', { ...closedToggle, type: 'heading', props: { isToggleable: true, level: 1 } }, []],
+] satisfies [string, InitialBlock, InitialContent][])(
+	'열린 토글의 유일한 빈 하위에서 %s를 누르면 그룹이 사라지고 제목에 커서가 간다',
+	(key, target, following) => {
+		setup([{ ...target, children: [emptyChild] }, ...following]);
+		const before = editor.document;
+		editor.setTextCursorPosition('child', 'start');
+
+		press(key);
+
+		expect(editor.document).toEqual([{ ...before[0], children: [] }, ...before.slice(1)]);
+		expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+		expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
+		editor.undo();
+		expect(editor.document).toEqual(before);
+	},
+);
+
+it.each([
+	[
+		'Backspace',
+		[
+			{ ...child, content: '' },
+			{ ...after, id: 'second' },
+		],
+		'second',
+	],
+	['Delete', [{ ...child, content: '', children: [{ ...after, id: 'grandchild' }] }], 'child'],
+] satisfies [string, InitialContent, string][])(
+	'열린 토글의 여러 하위나 자손이 있는 빈 문단에서 %s를 눌러도 토글 전체 하위를 제거하지 않는다',
+	(key, children, remainingId) => {
+		setup([{ ...closedToggle, children }]);
+		editor.setTextCursorPosition('child', 'start');
+
+		press(key);
+
+		expect(editor.getBlock(remainingId)).toBeDefined();
+	},
+);
+
 it.each(['Delete', 'Backspace'])('선택한 이미지를 %s로 지워도 들여쓴 문단은 남는다', (key) => {
 	setup([{ id: 'before', type: 'paragraph', content: 'before' }, image, child]);
 	editor.setTextCursorPosition('child', 'start');
@@ -228,6 +274,22 @@ it.each(['Delete', 'Backspace'])('선택한 이미지를 %s로 지워도 들여�
 
 	expect(editor.getBlock('image')).toBeUndefined();
 	expect(editor.getBlock('child')).toEqual(before[1].children[0]);
+	editor.undo();
+	expect(editor.document).toEqual(before);
+});
+
+it.each(['Delete', 'Backspace'])('열린 토글의 유일한 이미지를 %s로 삭제하면 커서가 제목 끝에 남는다', (key) => {
+	setup([{ ...closedToggle, children: [image] }, after]);
+	const before = editor.document;
+	editor.setTextCursorPosition('after', 'start');
+	press('Backspace');
+	expect(editor.prosemirrorState.selection).toHaveProperty('node.type.name', 'image');
+
+	press(key);
+
+	expect(editor.document).toEqual([{ ...before[0], children: [] }, before[1]]);
+	expect(editor.getTextCursorPosition().block.id).toBe('toggle');
+	expect(editor.prosemirrorState.selection.$from.parentOffset).toBe(5);
 	editor.undo();
 	expect(editor.document).toEqual(before);
 });
