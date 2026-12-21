@@ -224,20 +224,19 @@ describe('PublishSettingsModal', () => {
 		expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
 	});
 
-	it('미분류 글 수정 시 카테고리를 선택 전 빈 상태로 표시한다', async () => {
+	it('미분류 글은 카테고리만 잠그고 본문 수정은 허용한다', async () => {
 		const user = userEvent.setup();
-		const handleCategoryChange = vi.fn();
+		const onPublish = vi.fn();
 		renderModal({
 			settings: { ...DEFAULT_PROPS.settings, category: null },
 			isCategoryEditable: true,
-			onCategoryChange: handleCategoryChange,
+			onPublish,
 		});
 
-		const categorySelect = screen.getByRole('combobox', { name: '카테고리' });
-		expect(categorySelect).toHaveDisplayValue('카테고리 선택');
-
-		await user.selectOptions(categorySelect, 'DAILY');
-		expect(handleCategoryChange).toHaveBeenCalledWith('DAILY');
+		expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
+		expect(screen.getByText(/AI가 카테고리를 분류하고 있어요/)).toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: '발행' }));
+		expect(onPublish).toHaveBeenCalledWith('RILOG');
 	});
 
 	it('카테고리를 select에서 변경한다', async () => {

@@ -1128,16 +1128,20 @@ describe('NewPostController', () => {
 			await user.type(screen.getByRole('textbox', { name: '게시글 제목' }), ' 수정');
 			await user.type(screen.getByRole('textbox', { name: '게시글 내용' }), '편집한 본문');
 			await user.click(screen.getByRole('button', { name: '수정' }));
-			const categorySelect = await screen.findByRole('combobox', { name: '카테고리' });
-			expect(categorySelect).toHaveDisplayValue('카테고리 선택');
-
+			expect(await screen.findByText(/AI가 카테고리를 분류하고 있어요/)).toBeInTheDocument();
+			expect(screen.queryByRole('combobox', { name: '카테고리' })).not.toBeInTheDocument();
 			expect(screen.getByText('카테고리')).not.toHaveTextContent('*');
 			expect(screen.queryByText(/발행 후 AI/)).not.toBeInTheDocument();
 			await user.click(screen.getByRole('button', { name: '취소' }));
 			await user.click(screen.getByRole('button', { name: '수정' }));
-			const reopened = await screen.findByRole('combobox', { name: '카테고리' });
-			expect(reopened).toHaveDisplayValue(category ? '일상' : '카테고리 선택');
-			expect(reopened).toHaveProperty('required', category !== null);
+			if (category) {
+				const reopened = await screen.findByRole('combobox', { name: '카테고리' });
+				expect(reopened).toHaveDisplayValue('일상');
+				expect(reopened).toBeEnabled();
+				expect(reopened).toBeRequired();
+			} else {
+				expect(await screen.findByText(/AI가 카테고리를 분류하고 있어요/)).toBeInTheDocument();
+			}
 			await user.click(screen.getAllByRole('button', { name: '발행' }).at(-1)!);
 			await waitFor(() => expect(requestPostUpdateMock).toHaveBeenCalledOnce());
 			expect(requestPostUpdateMock.mock.calls[0]?.[0].request).toMatchObject({
@@ -1255,7 +1259,7 @@ describe('NewPostController', () => {
 				editorComponent={FakeEditor}
 				initialDocument={{ title: '기존 제목', blocks: [createParagraph('기존 본문')] }}
 				initialPublicationSettings={{
-					category: null,
+					category: 'TECH',
 					blog: { type: 'RILOG', slug: 'personal-blog' },
 					chapterId: null,
 					representativeImage: null,
@@ -1268,7 +1272,7 @@ describe('NewPostController', () => {
 		await user.type(screen.getByRole('textbox', { name: '게시글 제목' }), ' 수정');
 		await user.click(screen.getByRole('button', { name: '수정' }));
 		const categorySelect = screen.getByRole('combobox', { name: '카테고리' });
-		expect(categorySelect).toHaveDisplayValue('카테고리 선택');
+		expect(categorySelect).toHaveDisplayValue('기술');
 		await user.selectOptions(categorySelect, 'RETROSPECT');
 		await user.click(screen.getAllByRole('button', { name: '발행' }).at(-1)!);
 

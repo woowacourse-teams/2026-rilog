@@ -103,7 +103,7 @@ describe('buildPostWriteRequest', () => {
 		],
 		['초기값과 같으면 유지로 보낸다', 'TECH', 'TECH', { categoryChanged: false }],
 		['미분류 글에서 카테고리를 고르지 않으면 유지로 보낸다', null, null, { categoryChanged: false }],
-		['미분류 글에서 카테고리를 고르면 변경으로 보낸다', null, 'DAILY', { category: 'DAILY', categoryChanged: true }],
+		['미분류 글에 선택값이 남아 있어도 카테고리 변경을 요청하지 않는다', null, 'DAILY', { categoryChanged: false }],
 	] as const)('수정 요청: %s', async (_, initialCategory, selectedCategory, expected) => {
 		const command = createCommand();
 		command.settings.category = selectedCategory;

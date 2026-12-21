@@ -108,6 +108,7 @@ export default function PublishSettingsModal({
 	const selectedCologOption = isCologSelected
 		? (cologOptions.find((option) => option.id === selectedColog.id) ?? null)
 		: null;
+	const showCategorySelect = isCategoryEditable && (isCategoryPending || settings.category !== null);
 	const isModalPending = isPublishing || isCreatingSeries;
 	const isCologSelectDisabled =
 		isModalPending || isCologOptionsPending || isCologOptionsError || isCologOptionsRefetching;
@@ -253,7 +254,7 @@ export default function PublishSettingsModal({
 					</section>
 
 					<div className="space-y-8">
-						{isCategoryEditable ? (
+						{showCategorySelect ? (
 							<Field label="카테고리" controlId="post-category" required={isCategoryRequired}>
 								{({ id }) => (
 									<select
@@ -273,9 +274,9 @@ export default function PublishSettingsModal({
 											}
 										}}
 									>
-										{isCategoryPending || settings.category === null ? (
+										{isCategoryPending ? (
 											<option value="" disabled>
-												{isCategoryPending ? '카테고리 확인 중…' : '카테고리 선택'}
+												카테고리 확인 중…
 											</option>
 										) : null}
 										{POST_CATEGORY_OPTIONS.map(({ value, label }) => (
@@ -291,7 +292,11 @@ export default function PublishSettingsModal({
 								<h3 className="text-body-3 font-semibold text-text-primary">카테고리</h3>
 								<p className="mt-3 flex min-h-10 items-center gap-1 rounded-lg border border-border-default px-2 py-2 text-label-2 [overflow-wrap:anywhere] break-keep text-text-secondary">
 									<span aria-hidden="true">🔒</span>
-									발행 후 AI가 카테고리를 자동으로 분류해요. 글 수정에서 직접 변경할 수 있어요.
+									<span>
+										{isCategoryEditable
+											? 'AI가 카테고리를 분류하고 있어요. 분류가 끝나면 직접 변경할 수 있어요.'
+											: '발행 후 AI가 카테고리를 자동으로 분류해요. 글 수정에서 직접 변경할 수 있어요.'}
+									</span>
 								</p>
 							</section>
 						)}

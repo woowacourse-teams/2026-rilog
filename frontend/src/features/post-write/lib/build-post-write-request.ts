@@ -44,7 +44,7 @@ export const buildPostWriteRequest = async (
 	};
 };
 
-// 수정 요청은 초기값 대비 카테고리 변경 여부를 함께 보낸다. 선택하지 않았거나 같으면 서버가 기존 카테고리를 유지한다.
+// 수정 요청은 초기값 대비 카테고리 변경 여부를 함께 보낸다. 최초 분류가 끝나기 전에는 카테고리 변경을 요청하지 않는다.
 export const buildPostUpdateRequest = async (
 	command: PublishPostCommand,
 	initialCategory: PostCategory | null,
@@ -52,7 +52,7 @@ export const buildPostUpdateRequest = async (
 ): Promise<PostWriteRequest> => {
 	const request = await buildPostWriteRequest(command, uploadRepresentativeImage);
 	const { category } = command.settings;
-	const categoryChanged = category !== null && category !== initialCategory;
+	const categoryChanged = initialCategory !== null && category !== null && category !== initialCategory;
 
 	return categoryChanged ? { ...request, category, categoryChanged } : { ...request, categoryChanged };
 };
