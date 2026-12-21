@@ -1,5 +1,5 @@
 import type { BlogType } from '@/domains/blog/model/blog';
-import type { FeedOrder, PostCategory, PostCategoryLabel } from '@/domains/post/model/post';
+import type { FeedOrder, PostCategory, PostCategoryResponseLabel } from '@/domains/post/model/post';
 import type { ChapterResponse } from '@/shared/api/blogs/types';
 
 export interface FullFeedPostsFilters {
@@ -33,7 +33,7 @@ export interface PostItemResponse {
 	postId: number;
 	title: string;
 	thumbnailImageUrl: string | null;
-	category: PostCategoryLabel;
+	category: PostCategoryResponseLabel;
 	visibility: string;
 	publishedAt: string;
 	author: FullFeedAuthorResponse;

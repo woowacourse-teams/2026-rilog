@@ -93,3 +93,25 @@ describe('usePostPublication', () => {
 		expect(result.current.isModalOpen).toBe(true);
 	});
 });
+
+describe('usePostPublication API 오류 메시지', () => {
+	it('INVALID_POST_CATEGORY 등 서버 오류 메시지를 그대로 노출한다', async () => {
+		const publishPost = vi.fn<PublishPost>().mockRejectedValueOnce({
+			type: 'api',
+			kind: 'business',
+			detail: {
+				status: 400,
+				error: 'Bad Request',
+				errorCode: 'INVALID_POST_CATEGORY',
+				message: '기술, 일상, 회고 중 하나의 카테고리를 선택해 주세요.',
+				invalidParams: null,
+			},
+		});
+		const { result } = renderHook(() => usePostPublication({ publishPost, onPublished: vi.fn() }));
+		act(() => result.current.open(document));
+
+		await act(() => result.current.publish(settings));
+
+		expect(result.current.publishError).toBe('기술, 일상, 회고 중 하나의 카테고리를 선택해 주세요.');
+	});
+});

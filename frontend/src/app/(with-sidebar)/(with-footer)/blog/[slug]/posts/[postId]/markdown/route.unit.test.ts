@@ -6,6 +6,7 @@ const createPostDetailResponse = (
 	ownerSlug = 'actual',
 	title = '게시글 제목',
 	author: { nickname?: string; name?: unknown } = { nickname: '작성자' },
+	category = '기술',
 ) =>
 	Response.json({
 		data: {
@@ -21,7 +22,7 @@ const createPostDetailResponse = (
 			],
 			author,
 			owner: { slug: ownerSlug },
-			category: '기술',
+			category,
 			publishedAt: '2026-09-01T00:00:00',
 		},
 	});
@@ -213,5 +214,22 @@ describe('게시글 Markdown 표현', () => {
 		});
 
 		expect(response.status).toBe(503);
+	});
+
+	it('미분류 게시글은 frontmatter에서 category를 생략한다', async () => {
+		vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.rilog.test/');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn<typeof fetch>().mockResolvedValue(createPostDetailResponse('actual', '제목', undefined, '미분류')),
+		);
+
+		const response = await GET(new Request('https://www.rilog.kr/@actual/posts/1/markdown'), {
+			params: Promise.resolve({ slug: 'actual', postId: '1' }),
+		});
+		const markdown = await response.text();
+
+		expect(response.status).toBe(200);
+		expect(markdown).not.toContain('category:');
+		expect(markdown).not.toContain('미분류');
 	});
 });

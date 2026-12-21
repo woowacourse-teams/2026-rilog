@@ -27,7 +27,7 @@ interface PostDetailContentProps {
 	html: string;
 	postId: number;
 	ownerType: BlogType;
-	category: PostCategory;
+	category: PostCategory | null;
 	inlineCommentBlocks?: readonly InlineCommentBlockModel[];
 	enableInlineCommentSelectionDebug?: boolean;
 	onInlineCommentOpen?: (request: InlineCommentOpenRequest) => void;

@@ -37,6 +37,10 @@ interface PublishSettingsModalProps {
 	isCologOptionsError: boolean;
 	isCologOptionsRefetching: boolean;
 	userSlug: string | null;
+	// 게시글 수정에서만 카테고리를 고른다. 최초 발행 글은 서버가 미분류로 저장한다.
+	isCategoryEditable?: boolean;
+	isCategoryPending?: boolean;
+	isCategoryRequired?: boolean;
 	cologError?: string;
 	publishError?: string;
 	isPublishing: boolean;
@@ -74,6 +78,9 @@ export default function PublishSettingsModal({
 	isCologOptionsError,
 	isCologOptionsRefetching,
 	userSlug,
+	isCategoryEditable = false,
+	isCategoryPending = false,
+	isCategoryRequired = false,
 	cologError,
 	publishError,
 	isPublishing,
@@ -101,6 +108,7 @@ export default function PublishSettingsModal({
 	const selectedCologOption = isCologSelected
 		? (cologOptions.find((option) => option.id === selectedColog.id) ?? null)
 		: null;
+	const showCategorySelect = isCategoryEditable && (isCategoryPending || settings.category !== null);
 	const isModalPending = isPublishing || isCreatingSeries;
 	const isCologSelectDisabled =
 		isModalPending || isCologOptionsPending || isCologOptionsError || isCologOptionsRefetching;
@@ -114,7 +122,7 @@ export default function PublishSettingsModal({
 
 	// 제출 후 폼이 자동 초기화되지 않도록 기본 동작을 막고 발행 요청을 부모에 위임
 	const handleSubmit = () => {
-		if (isCreatingSeries) {
+		if (isCreatingSeries || isCategoryPending) {
 			return;
 		}
 
@@ -159,7 +167,7 @@ export default function PublishSettingsModal({
 			closeOnBackdrop={false}
 			isPending={isModalPending}
 			cancelAction={{}}
-			primaryAction={{ label: '발행', type: 'submit', form: PUBLISH_FORM_ID }}
+			primaryAction={{ label: '발행', type: 'submit', form: PUBLISH_FORM_ID, disabled: isCategoryPending }}
 		>
 			<form
 				id={PUBLISH_FORM_ID}
@@ -246,32 +254,52 @@ export default function PublishSettingsModal({
 					</section>
 
 					<div className="space-y-8">
-						<Field label="카테고리" controlId="post-category" required>
-							{({ id }) => (
-								<select
-									id={id}
-									value={settings.category}
-									disabled={isModalPending}
-									className="native-select"
-									onChange={(event) => {
-										const selectedCategory = POST_CATEGORY_OPTIONS.find(
-											(option) => option.value === event.currentTarget.value,
-										)?.value;
+						{showCategorySelect ? (
+							<Field label="카테고리" controlId="post-category" required={isCategoryRequired}>
+								{({ id }) => (
+									<select
+										id={id}
+										required={isCategoryRequired}
+										value={isCategoryPending ? '' : (settings.category ?? '')}
+										aria-busy={isCategoryPending}
+										disabled={isModalPending || isCategoryPending}
+										className="native-select"
+										onChange={(event) => {
+											const selectedCategory = POST_CATEGORY_OPTIONS.find(
+												(option) => option.value === event.currentTarget.value,
+											)?.value;
 
-										if (selectedCategory !== undefined) {
-											onCategoryChange(selectedCategory);
-										}
-									}}
-								>
-									{POST_CATEGORY_OPTIONS.map(({ value, label }) => (
-										<option key={value} value={value}>
-											{label}
-										</option>
-									))}
-								</select>
-							)}
-						</Field>
-
+											if (selectedCategory !== undefined) {
+												onCategoryChange(selectedCategory);
+											}
+										}}
+									>
+										{isCategoryPending ? (
+											<option value="" disabled>
+												카테고리 확인 중…
+											</option>
+										) : null}
+										{POST_CATEGORY_OPTIONS.map(({ value, label }) => (
+											<option key={value} value={value}>
+												{label}
+											</option>
+										))}
+									</select>
+								)}
+							</Field>
+						) : (
+							<section>
+								<h3 className="text-body-3 font-semibold text-text-primary">카테고리</h3>
+								<p className="mt-3 flex min-h-10 items-center gap-1 rounded-lg border border-border-default px-2 py-2 text-label-2 [overflow-wrap:anywhere] break-keep text-text-secondary">
+									<span aria-hidden="true">🔒</span>
+									<span>
+										{isCategoryEditable
+											? 'AI가 카테고리를 분류하고 있어요. 분류가 끝나면 직접 변경할 수 있어요.'
+											: '발행 후 AI가 카테고리를 자동으로 분류해요. 글 수정에서 직접 변경할 수 있어요.'}
+									</span>
+								</p>
+							</section>
+						)}
 						<fieldset disabled={isModalPending}>
 							<legend className="text-body-3 font-semibold text-text-primary">
 								발행 위치

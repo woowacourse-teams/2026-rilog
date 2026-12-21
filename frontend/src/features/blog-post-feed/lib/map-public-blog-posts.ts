@@ -1,5 +1,5 @@
 import type { BaseBlog } from '@/domains/blog/model/blog';
-import type { PostFeedItem, PostFeedPage } from '@/domains/post/model/post';
+import { getVisiblePostCategoryLabel, type PostFeedItem, type PostFeedPage } from '@/domains/post/model/post';
 import type { PublicBlogFeedPostResponse, PostItemResponse } from '@/shared/api/blogs/types';
 import type { ApiResponse } from '@/shared/api/shared.types';
 
@@ -34,7 +34,7 @@ const mapPostItem = (post: PostItemResponse): PostFeedItem | null => {
 		title,
 		thumbnailUrl: thumbnailImageUrl || null,
 		publishedAt,
-		categoryLabel: category ?? null,
+		categoryLabel: getVisiblePostCategoryLabel(category),
 		author: {
 			id: author.userId ?? 0,
 			nickname: authorName,

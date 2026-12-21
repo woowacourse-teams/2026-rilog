@@ -86,4 +86,21 @@ describe('mapPublicBlogPosts', () => {
 
 		expect(mapPublicBlogPosts(response, 0).items).toEqual([]);
 	});
+
+	it('미분류 게시글은 카테고리 라벨을 숨긴다', () => {
+		const response: ApiResponse<PublicBlogFeedPostResponse> = {
+			status: 200,
+			message: 'OK',
+			data: {
+				type: 'COLOG',
+				posts: [{ ...POST, category: '미분류' }],
+				page: 0,
+				size: 12,
+				numberOfElements: 1,
+				hasNext: false,
+			},
+		};
+
+		expect(mapPublicBlogPosts(response, 0).items[0]?.categoryLabel).toBeNull();
+	});
 });

@@ -41,7 +41,7 @@ interface PostDetailCommentsWorkspaceProps {
 	initialSelectionId?: number | null;
 	showDeletedCommentToast?: boolean;
 	ownerType: BlogType;
-	category: PostCategory;
+	category: PostCategory | null;
 	enableInlineCommentSelectionDebug: boolean;
 	profileSection: ReactNode;
 	afterProfile?: ReactNode;

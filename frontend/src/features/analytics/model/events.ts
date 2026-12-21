@@ -50,6 +50,9 @@ const notificationProperties = (notification: Notification) => ({
 	was_unread: !notification.isRead,
 });
 
+// 카테고리가 없는(미분류) 글도 이벤트 속성이 비지 않도록 UNCATEGORIZED로 기록한다.
+const toAnalyticsPostCategory = (category: PostCategory | null) => category ?? 'UNCATEGORIZED';
+
 const theRilogAttributionProperties = (attribution?: TheRilogAttribution) =>
 	attribution === undefined
 		? {}
@@ -163,7 +166,7 @@ export const analytics = {
 	}: {
 		postId: number;
 		ownerType: BlogType;
-		category: PostCategory;
+		category: PostCategory | null;
 		entrySource: PostEntrySource;
 		feedPosition: number | null;
 		theRilog?: TheRilogAttribution;
@@ -171,7 +174,7 @@ export const analytics = {
 		captureAnalyticsEvent('post detail viewed', {
 			post_id: postId,
 			owner_type: ownerType,
-			category,
+			category: toAnalyticsPostCategory(category),
 			entry_source: entrySource,
 			feed_position: feedPosition,
 			...theRilogAttributionProperties(theRilog),
@@ -357,9 +360,14 @@ export const analytics = {
 		imageSource,
 	}: {
 		ownerType: BlogType;
-		category: PostCategory;
+		category: PostCategory | null;
 		imageSource: ImageSource;
-	}) => captureAnalyticsEvent('post publish started', { owner_type: ownerType, category, image_source: imageSource }),
+	}) =>
+		captureAnalyticsEvent('post publish started', {
+			owner_type: ownerType,
+			category: toAnalyticsPostCategory(category),
+			image_source: imageSource,
+		}),
 	postPublished: ({
 		postId,
 		ownerType,
@@ -370,7 +378,7 @@ export const analytics = {
 	}: {
 		postId: string;
 		ownerType: BlogType;
-		category: PostCategory;
+		category: PostCategory | null;
 		cologId: number | null;
 		imageSource: ImageSource;
 		blockCountBucket: BlockCountBucket;
@@ -379,7 +387,7 @@ export const analytics = {
 			post_id: postId,
 			owner_type: ownerType,
 			colog_id: cologId,
-			category,
+			category: toAnalyticsPostCategory(category),
 			image_source: imageSource,
 			block_count_bucket: blockCountBucket,
 		}),

@@ -178,6 +178,24 @@ describe('readPostDetail', () => {
 		description: null,
 		source: null,
 	};
+	it.each([
+		['미분류', true],
+		['IT', false],
+	])('카테고리 %s 상세 응답은 허용 여부 %s로 검증한다', async (category, isAccepted) => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue(Response.json({ status: 200, message: 'OK', data: { ...detailData, category } })),
+		);
+
+		const result = readPostDetail({ slug: 'rilog', postId: 1 });
+
+		if (isAccepted) {
+			await expect(result).resolves.toMatchObject({ data: { category } });
+		} else {
+			await expect(result).rejects.toMatchObject({ cause: { name: 'InvalidApiResponseError' } });
+		}
+	});
+
 	it('집계 수가 없는 코로그 소유자 상세를 반환한다', async () => {
 		const data = {
 			...detailData,
