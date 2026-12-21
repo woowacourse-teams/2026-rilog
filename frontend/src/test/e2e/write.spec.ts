@@ -7,6 +7,7 @@ import { getLatestReleaseNote, RELEASE_NOTES } from '@/features/release-notes/mo
 
 import { AUTH_REFRESH_ROUTE } from './fixtures/authenticated-access';
 import { enableWriteAccess, respond } from './fixtures/write-access';
+import { readWriteEditor, snapshot } from './fixtures/write-editor';
 import { REQUIRED_E2E_FLOW_TAGS } from './required-flows';
 
 const TEST_IMAGE_BYTES = Buffer.from(
@@ -431,6 +432,9 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(row.locator('.bn-block-content[data-content-type="paragraph"]')).toHaveCount(0);
 		await expect(paragraphs.filter({ hasText: '본문' })).toHaveCount(1);
 		await page.keyboard.press('Backspace');
+		await expect(row).toHaveCount(0);
+		await expect(images).toHaveCount(1);
+		await page.keyboard.press('ControlOrMeta+z');
 		await expect(row.locator('img')).toHaveCount(2);
 		await expect(row.locator('.bn-block-content[data-content-type="paragraph"]')).toHaveCount(0);
 		await expect(paragraphs.filter({ hasText: '본문' })).toHaveCount(1);
@@ -1026,21 +1030,20 @@ test.describe('글 작성 브라우저 흐름', () => {
 	);
 
 	for (const title of ['', '토글 제목']) {
-		test(`새 토글은 펼쳐지고 ${title || '빈 제목'}에서 Enter로 내부에 입력한다`, async ({ page }) => {
+		test(`새 토글은 하위 없이 펼쳐지고 ${title || '빈 제목'}에서 Enter로 내부에 입력한다`, async ({ page }) => {
 			await page.goto('/write');
-			await page.getByRole('textbox', { name: '게시글 내용' }).click();
+			const editable = page.getByRole('textbox', { name: '게시글 내용' });
+			await editable.click();
 			await page.keyboard.type('/togglelists');
 			await page.keyboard.press('Enter');
 			const toggle = page.locator('[data-content-type="toggleListItem"]');
 			await expect(toggle.locator('.bn-toggle-wrapper')).toHaveAttribute('data-show-children', 'true');
 			const block = page.locator('.bn-block-outer').filter({ has: toggle }).last();
 			const body = block.locator('[data-content-type="paragraph"]');
-			await expect(body).toBeVisible();
-			if (!title) {
-				await expect
-					.poll(() => body.evaluate((element) => getComputedStyle(element, '::after').content))
-					.toContain('마크다운 단축 문법');
-			}
+			const instance = await readWriteEditor(editable);
+			expect((await snapshot(instance)).doc).toMatchObject([{ type: 'toggleListItem', children: [] }]);
+			await expect(body).toHaveCount(0);
+			await expect(toggle.locator('.bn-toggle-add-block-button')).toBeVisible();
 			if (title) await page.keyboard.insertText(title);
 			await page.keyboard.press('Enter');
 			await page.keyboard.insertText('토글 내부 본문');
@@ -1056,6 +1059,26 @@ test.describe('글 작성 브라우저 흐름', () => {
 			}
 		});
 	}
+
+	test('새 토글을 그대로 발행하면 본문에 빈 하위 문단을 보내지 않는다', async ({ page }) => {
+		await page.route('**/v1/posts', (route) => respond(route, { postId: 42, slug: 'e2e-user' }));
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 제목' }).fill('새 토글 발행');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/togglelists');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('새 토글');
+		await page.getByRole('button', { name: '발행', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: '게시 설정' });
+		await dialog.getByRole('radio', { name: '개인' }).check();
+		const publication = page.waitForRequest(
+			(request) => request.method() === 'POST' && request.url().endsWith('/v1/posts'),
+		);
+		await dialog.getByRole('button', { name: '발행', exact: true }).click();
+		expect((await publication).postDataJSON()).toMatchObject({
+			content: [{ type: 'toggleListItem', children: [] }],
+		});
+	});
 
 	test('표 마지막 셀 끝의 Enter는 표 아래로 이동하고 Shift+Enter는 셀 안에 줄바꿈한다', async ({ page }) => {
 		await page.goto('/write');

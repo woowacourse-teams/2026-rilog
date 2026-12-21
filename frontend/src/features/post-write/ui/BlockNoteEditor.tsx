@@ -32,6 +32,7 @@ import { installTableExit } from '../lib/install-table-exit';
 import { keepImageRowSingleImage } from '../lib/keep-image-row-single-image';
 import { limitEditorHeadingLevels } from '../lib/limit-editor-heading-levels';
 import { POST_WRITE_SCHEMA } from '../lib/post-write-schema';
+import { preserveEditorDelete } from '../lib/preserve-editor-delete';
 import { preserveEditorEnter } from '../lib/preserve-editor-enter';
 import { getRecentCodeLanguage } from '../lib/recent-code-language';
 import { showUploadBlockError } from '../lib/show-upload-block-error';
@@ -223,7 +224,7 @@ export default function BlockNoteEditor({
 				? {}
 				: { initialContent: limitEditorHeadingLevels(initialBlocks) }),
 			schema: POST_WRITE_SCHEMA,
-			extensions: [preserveEditorEnter()],
+			extensions: [preserveEditorEnter(), preserveEditorDelete()],
 			dictionary: {
 				...ko,
 				slash_menu: slashMenuDictionary,
@@ -273,11 +274,16 @@ export default function BlockNoteEditor({
 				return;
 			}
 			const child = block.children[0];
-			if (!child) return;
+			const addBlock = content?.querySelector<HTMLButtonElement>('.bn-toggle-add-block-button');
+			if (!child && !addBlock) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			newToggleIds.current.delete(block.id);
-			editor.setTextCursorPosition(child.id, 'start');
+			if (child) {
+				editor.setTextCursorPosition(child.id, 'start');
+			} else {
+				addBlock?.click();
+			}
 		};
 		element.ownerDocument.addEventListener('keydown', enterToggleBody, true);
 		return () => element.ownerDocument.removeEventListener('keydown', enterToggleBody, true);
@@ -436,9 +442,12 @@ export default function BlockNoteEditor({
 							item.onItemClick();
 							const block = editor.getTextCursorPosition().block;
 							if (block.type === 'toggleListItem' && block.children.length === 0) {
-								// Adding the first child opens the toggle through BlockNote's own change handler.
-								editor.updateBlock(block, { children: [{ type: 'paragraph' }] });
-								editor.setTextCursorPosition(block.id, 'end');
+								const content = `.bn-block[data-id="${CSS.escape(block.id)}"] > .bn-block-content`;
+								const button = editor.domElement?.querySelector<HTMLButtonElement>(
+									`${content} .bn-toggle-wrapper[data-show-children="false"] > .bn-toggle-button`,
+								);
+								// Open the toggle through BlockNote without inserting a child into the document.
+								button?.click();
 								newToggleIds.current.add(block.id);
 							}
 						} else if ('key' in item && item.key === 'code_block') {
