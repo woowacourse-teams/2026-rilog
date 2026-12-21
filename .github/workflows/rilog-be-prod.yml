@@ -88,6 +88,7 @@ jobs:
           host: ${{ secrets.PROD_SSH_HOST }}
           username: ${{ secrets.PROD_SSH_USER }}
           key: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.PROD_SSH_FINGERPRINT }}
           script: |
             set -e
             cd ~
