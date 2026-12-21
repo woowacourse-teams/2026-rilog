@@ -1,0 +1,221 @@
+name: FE New EC2 Deployment Test
+
+on:
+  push:
+    branches: ["common/ci/#961-fe-ec2-deploy-test"]
+    paths: [".github/workflows/rilog-fe-ec2-deploy-test.yml"]
+
+concurrency:
+  # Never interrupt an in-progress production deploy when a newer push arrives.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check new EC2 deployment secrets
+        env:
+          FE_SSH_HOST: ${{ secrets.FE_PROD_SSH_HOST }}
+          FE_SSH_USER: ${{ secrets.FE_PROD_SSH_USER }}
+          FE_SSH_KEY: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          FE_SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          ENV_SECRET: ${{ secrets.ENV_PROD_FE }}
+        run: |
+          for name in FE_SSH_HOST FE_SSH_USER FE_SSH_KEY FE_SSH_FINGERPRINT ENV_SECRET; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing configuration: $name"; exit 1; }
+          done
+          test "$FE_SSH_USER" = ubuntu
+          test "$FE_SSH_FINGERPRINT" = 'SHA256:Wj3nnuitkNe7nPrWyshmkuriOSvkV7i81oAnA2mSYKw'
+
+  build:
+    needs: preflight
+    name: Build Rilog FE PROD
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.19.0"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 11.21.0
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+
+      - uses: actions/cache@v4
+        name: Setup pnpm cache
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create .env file for Build
+        env:
+          ENV_SECRET: ${{ secrets.ENV_PROD_FE }}
+          SENTRY_WEBHOOK_CONFIG: ${{ secrets.ENV_SENTRY_WEBHOOK_FE }}
+        run: |
+          printf '%s\n%s\n' "$ENV_SECRET" "$SENTRY_WEBHOOK_CONFIG" > .env
+
+      - name: Build Next.js app
+        env:
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${{ github.event_name == 'push' && 'prod' || 'preview' }}
+          SENTRY_RELEASE: ${{ github.sha }}
+          SENTRY_UPLOAD_REQUIRED: ${{ github.event_name == 'push' && 'true' || 'false' }}
+        shell: bash
+        run: |
+          if [[ "$SENTRY_UPLOAD_REQUIRED" == 'true' ]]; then
+            node --env-file=.env scripts/verify-sentry-production.mjs
+            node --env-file=.env -e "if (!process.env.SENTRY_AUTH_TOKEN) { console.error('Production Sentry source map upload requires SENTRY_AUTH_TOKEN.'); process.exit(1); }"
+            node --env-file=.env -e "if (!process.env.THE_RILOG_REVALIDATION_SECRET?.trim()) { console.error('Daily ISR requires THE_RILOG_REVALIDATION_SECRET.'); process.exit(1); }"
+          fi
+          if [[ '${{ github.event_name }}' != 'push' ]]; then
+            export NEXT_PUBLIC_SENTRY_ENABLED=false
+          fi
+          if [[ '${{ github.event_name }}' == 'pull_request' ]]; then
+            node scripts/create-the-rilog-fixture.mjs
+            THE_RILOG_SNAPSHOT_PATH=.the-rilog-build/fixture.json THE_RILOG_ALLOW_FIXTURE=true pnpm prepare:the-rilog
+          else
+            pnpm prepare:the-rilog
+          fi
+          pnpm build
+          node scripts/verify-the-rilog-build.mjs
+
+      - name: Verify public source maps are absent
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          if [[ -n "$(find .next/static -type f -name '*.map' -print -quit)" ]]; then
+            echo 'Public source maps remain in the production artifact.' >&2
+            exit 1
+          fi
+
+      - name: Package artifacts
+        # node_modules를 제외하고 빌드 산출물과 필수 설정 파일만 압축 (OOM 방지 및 빠른 업로드)
+        run: |
+          tar --exclude=.next/cache --exclude=.next/dev -czf fe-build.tar.gz .next public package.json pnpm-lock.yaml pnpm-workspace.yaml ecosystem.config.cjs next.config.ts test-harness/sentry-smoke-config.mjs .the-rilog-build/snapshot.json scripts/refresh-the-rilog.mjs scripts/install-the-rilog-timer.sh deploy
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fe-build-artifact
+          path: frontend/fe-build.tar.gz
+          retention-days: 1
+
+  deploy:
+    name: Deploy Rilog FE PROD
+    runs-on: ubuntu-24.04
+    needs: build
+    if: github.event_name == 'push'
+    concurrency:
+      group: rilog-fe-production
+      cancel-in-progress: false
+      queue: max
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: fe-build-artifact
+          path: rilog-fe
+
+      - name: Check SSH host fingerprint
+        env:
+          SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+        run: test -n "$SSH_FINGERPRINT"
+
+      - name: Transfer build artifact
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          source: rilog-fe/fe-build.tar.gz
+          target: /home/ubuntu/rilog-deploy/${{ github.run_id }}-${{ github.run_attempt }}
+          strip_components: 1
+
+      - name: Deploy to Server
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          FE_TASK: deploy
+          STAGE_DIR: /home/ubuntu/rilog-deploy/${{ github.run_id }}-${{ github.run_attempt }}
+          ENV_SECRET: ${{ secrets.ENV_PROD_FE }}
+          SENTRY_WEBHOOK_CONFIG: ${{ secrets.ENV_SENTRY_WEBHOOK_FE }}
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK,STAGE_DIR,ENV_SECRET,SENTRY_WEBHOOK_CONFIG
+          command_timeout: 20m
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
+
+      - name: Verify running application and timer
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          script: |
+            set -eo pipefail
+            export NVM_DIR="$HOME/.nvm"
+            source "$NVM_DIR/nvm.sh"
+            nvm use 24.19.0 >/dev/null
+            pm2 jlist | node -e '
+              let input = "";
+              process.stdin.on("data", chunk => input += chunk);
+              process.stdin.on("end", () => {
+                const app = JSON.parse(input).find(app => app.name === "rilog-next");
+                if (!app || app.pm2_env.status !== "online") process.exit(1);
+                console.log(JSON.stringify({ name: app.name, status: app.pm2_env.status, pid: app.pid, restarts: app.pm2_env.restart_time }));
+              });
+            '
+            curl --max-time 60 -fsS -o /dev/null -w 'Home HTTP %{http_code}\n' http://127.0.0.1:3000/
+            curl --max-time 60 -fsS -o /dev/null -w 'The Rilog HTTP %{http_code}\n' http://127.0.0.1:3000/the-rilog
+            test "$(stat -c '%a' /home/ubuntu/rilog-next/.env.production.local)" = 600
+            sudo -n systemctl is-active --quiet the-rilog-refresh.timer
+            systemctl list-timers --all the-rilog-refresh.timer --no-pager
+
+      - name: Wait for scheduled refresh
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          FE_TASK: wait
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
+
+      - name: Verify manual content refresh
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          FE_TASK: refresh
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
