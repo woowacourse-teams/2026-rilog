@@ -53,7 +53,7 @@ artifact 이름은 `the-rilog-build-preparation-<run id>`이며 기존 운영 �
 
 ## GitHub Actions에서 수동 운영 갱신
 
-GitHub 저장소의 **Actions → The Rilog Production Refresh → Run workflow**로 수동 갱신한다. 추가 입력은 없다. 선택한 ref의 workflow 정의로 실행되지만, 작업 대상은 항상 `/home/ubuntu/rilog-next`에 이미 배포된 운영 애플리케이션이다. checkout·의존성 설치·빌드·산출물 배포·PM2 재시작 없이 운영 갱신 스크립트를 실행한다. 운영 `.env.production.local`의 secret을 사용하므로 workflow 입력에 토큰을 넣지 않는다.
+GitHub 저장소의 **Actions → The Rilog Production Refresh → Run workflow**로 수동 갱신한다. 추가 입력은 없다. 선택한 ref의 workflow 정의로 실행되지만, 작업 대상은 항상 `/home/ubuntu/rilog-next`에 이미 배포된 운영 애플리케이션이다. runner에서 서버 명령 파일을 checkout한 뒤 SSH로 실행한다. EC2에서는 의존성 설치·빌드·산출물 배포·PM2 재시작 없이 운영 갱신 스크립트를 실행한다. 운영 `.env.production.local`의 secret을 사용하므로 workflow 입력에 토큰을 넣지 않는다.
 
 GitHub 수동 실행 버튼을 사용하려면 workflow 파일이 저장소 기본 브랜치에 있어야 한다. 기본 브랜치에 반영하고 ISR 코드를 운영에 최초 배포한 뒤 사용할 수 있다. GitHub hosted runner가 FE 전용 SSH 키로 EC2의 `ubuntu` 계정에 접속한다. `FE_PROD_SSH_HOST`, `FE_PROD_SSH_USER`, `FE_PROD_SSH_PRIVATE_KEY`, `FE_PROD_SSH_FINGERPRINT` repository secret과 runner의 SSH 접근이 필요하다. 매번 갱신할 때 사람이 EC2에 직접 접속할 필요는 없다.
 
@@ -133,3 +133,5 @@ API 수집 실패는 캐시 무효화 전에 끝나 기존 정상 HTML을 보존
 7. 새 서버에서 인증서 갱신 dry-run, 재부팅 후 복구, 수동 갱신과 다음 오전 6시 갱신을 확인한다. 검증 전에는 기존 서버와 runner를 제거하지 않는다.
 
 단일 앱의 기존 `.next`·public 교체 방식을 유지하므로 이후 배포에도 짧은 중단이 생길 수 있다. SSH·도구·압축파일 사전 검사가 실패하면 교체 전에 종료하지만, 교체 후 의존 설치나 시작이 실패하면 정상 산출물을 다시 배포해야 한다. 공개 접속 전환 후 장애가 생기면 기존 앱을 확인하고 EIP·DNS·프록시를 기존 대상으로 복구하며 새 timer를 중단하고 기존 timer를 재개한다. DB와 S3는 이번 이전에서 변경하지 않는다.
+
+서버 명령은 `.github/scripts/fe-server.sh`에서 관리한다. workflow는 SSH action의 `script_path`로 파일 내용을 서버에 전달하므로 새 서버에 미리 스크립트를 설치할 필요는 없다. `FE_TASK=deploy`는 배포, `wait`는 예약 갱신 종료 대기, `refresh`는 배포된 앱의 갱신 CLI를 실행한다. Node 선택과 갱신 종료 대기는 공통 함수로 사용한다. `STAGE_DIR`는 deploy에서만 필요한 빌드 압축파일 경로이며 환경변수와 함께 SSH action의 envs로 전달한다.
