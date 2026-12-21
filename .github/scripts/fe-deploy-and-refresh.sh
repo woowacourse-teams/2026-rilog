@@ -28,6 +28,10 @@ wait_for_scheduled_refresh() {
 deploy() {
   TARGET_DIR="/home/ubuntu/rilog-next"
   STAGE_DIR="${STAGE_DIR:?STAGE_DIR is required for deployment}"
+  use_node
+  test -s "$STAGE_DIR/fe-build.tar.gz"
+  test -n "$ENV_SECRET"
+  tar -tzf "$STAGE_DIR/fe-build.tar.gz" >/dev/null
 
   # Check timer installation privileges before changing the running deployment.
   sudo -n true
@@ -55,6 +59,7 @@ deploy() {
 
   # 런타임 전용 secret. 빌드 artifact에는 포함하지 않는다.
   umask 077
+  install -m 600 /dev/null .env.production.local
   printf '%s\n%s\n' "$ENV_SECRET" "$SENTRY_WEBHOOK_CONFIG" > .env.production.local
 
   # 2. EC2 서버에서 의존성 설치 (실행 환경 호환성 문제 우회)

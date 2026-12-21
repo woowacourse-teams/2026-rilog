@@ -9,7 +9,7 @@ permissions:
 jobs:
   refresh:
     name: Refresh The Rilog production content
-    runs-on: [self-hosted, frontend]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Share the deployment lock and keep queued runs instead of replacing a pending deploy.
     concurrency:
@@ -20,15 +20,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check SSH host fingerprint
+        env:
+          SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+        run: test -n "$SSH_FINGERPRINT"
+
       - name: Wait for scheduled refresh
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           FE_TASK: wait
-        run: bash .github/scripts/fe-deploy-and-refresh.sh
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
 
       - name: Capture data and verify refreshed HTML
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           FE_TASK: refresh
-        run: bash .github/scripts/fe-deploy-and-refresh.sh
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
 
       - name: Report refresh success
         run: |

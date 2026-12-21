@@ -114,7 +114,7 @@ jobs:
 
   deploy:
     name: Deploy Rilog FE PROD
-    runs-on: [self-hosted, frontend] # frontend 라벨로 분기
+    runs-on: ubuntu-24.04
     needs: build
     if: github.event_name == 'push'
     concurrency:
@@ -129,17 +129,36 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: fe-build-artifact
-          path: /tmp/rilog-fe
+          path: rilog-fe
 
-      - name: Setup Node PATH
-        run: |
-          NODE_BIN=$(find $HOME/.nvm/versions/node -maxdepth 1 -type d | sort -V | tail -1)/bin
-          echo "$NODE_BIN" >> $GITHUB_PATH
+      - name: Check SSH host fingerprint
+        env:
+          SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+        run: test -n "$SSH_FINGERPRINT"
+
+      - name: Transfer build artifact
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          source: rilog-fe/fe-build.tar.gz
+          target: /home/ubuntu/rilog-deploy/${{ github.run_id }}-${{ github.run_attempt }}
+          strip_components: 1
 
       - name: Deploy to Server
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           FE_TASK: deploy
-          STAGE_DIR: /tmp/rilog-fe
+          STAGE_DIR: /home/ubuntu/rilog-deploy/${{ github.run_id }}-${{ github.run_attempt }}
           ENV_SECRET: ${{ secrets.ENV_PROD_FE }}
           SENTRY_WEBHOOK_CONFIG: ${{ secrets.ENV_SENTRY_WEBHOOK_FE }}
-        run: bash .github/scripts/fe-deploy-and-refresh.sh
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK,STAGE_DIR,ENV_SECRET,SENTRY_WEBHOOK_CONFIG
+          command_timeout: 20m
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
