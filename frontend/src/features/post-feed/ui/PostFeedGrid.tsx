@@ -60,10 +60,10 @@ export default function PostFeedGrid({
 		previousHref || nextHref ? (
 			<nav
 				aria-label="피드 페이지"
-				className={`flex items-center justify-between gap-4 text-body-4 text-text-secondary ${
+				className={`absolute inset-x-6 bottom-full flex min-h-6 items-center justify-between gap-4 text-body-4 text-text-secondary md:inset-x-16 ${
 					hasExplicitPage
-						? 'mb-6'
-						: 'pointer-events-none absolute inset-x-6 bottom-full opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 md:inset-x-16'
+						? ''
+						: 'pointer-events-none opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100'
 				}`}
 			>
 				<span>{page}페이지부터</span>
@@ -74,7 +74,7 @@ export default function PostFeedGrid({
 							prefetchType="none"
 							scroll={false}
 							onNavigate={() => scrollToFeedTarget()}
-							className="rounded-sm underline hover:text-focus-ring focus-visible:outline-2 focus-visible:outline-focus-ring"
+							className="inline-flex min-h-6 items-center rounded-sm underline hover:text-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
 						>
 							이전 페이지
 						</CustomLink>
@@ -85,7 +85,7 @@ export default function PostFeedGrid({
 							prefetchType="none"
 							scroll={false}
 							onNavigate={() => scrollToFeedTarget()}
-							className="rounded-sm underline hover:text-focus-ring focus-visible:outline-2 focus-visible:outline-focus-ring"
+							className="inline-flex min-h-6 items-center rounded-sm underline hover:text-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
 						>
 							다음 페이지
 						</CustomLink>

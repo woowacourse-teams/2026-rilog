@@ -253,3 +253,27 @@ test('서버에서 후속 페이지를 읽지 못하면 이전 링크와 같은 
 	await expect(page).toHaveURL('/feeds?page=98');
 	expect(unexpectedRequests).toEqual([]);
 });
+
+for (const width of [320, 390, 1280]) {
+	test(`후속 페이지에서도 첫 카드의 위치를 유지하고 탐색이 필터와 겹치지 않는다 (${width})`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 844 });
+		await prepareFeed(page);
+		const firstCard = page.locator('#post-feed-content article').first();
+		const cardTop = async () => firstCard.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+		await page.goto('/feeds');
+		await expect(firstCard).toBeVisible();
+		await page.evaluate(() => document.fonts.ready);
+		const top = await cardTop();
+		await page.goto('/feeds?page=2');
+		await expect(firstCard).toBeVisible();
+		await page.evaluate(() => document.fonts.ready);
+		const navigation = page.getByRole('navigation', { name: '피드 페이지' });
+		const filters = page.locator('#post-feed-categories');
+		const nav = await navigation.boundingBox();
+		const filter = await filters.boundingBox();
+		if (!nav || !filter) throw new Error('탐색과 필터 위치가 필요합니다.');
+		expect(nav.y).toBeGreaterThanOrEqual(filter.y + filter.height);
+		expect(nav.y + nav.height).toBeLessThanOrEqual(await cardTop());
+		expect(await cardTop()).toBe(top);
+	});
+}
