@@ -170,6 +170,34 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
 			},
 		],
 	},
+	{
+		id: '2026-12-21-editor-trending-auto-category',
+		title: 'Rilog. 패치노트 v7',
+		publishedAt: '2026-12-21',
+		items: [
+			{
+				title: '✍️ 글쓰기가 한층 더 편해졌어요',
+				description:
+					'Notion에 익숙하시다면 리로그에서도 편하게 글을 써보세요. Enter·Tab·삭제 키 동작과 블록 구조 유지, 토글·이미지 경계 편집, 슬래시 메뉴와 서식 툴바까지 익숙하고 자연스럽게 다듬었어요. 작은 조작에 신경 쓰는 순간은 줄이고, 쓰고 싶은 이야기에 더 집중해 보세요.',
+			},
+			{
+				title: '🔎 트렌딩에 글의 내용과 품질도 반영해요',
+				description:
+					'좋은 글을 더 잘 발견할 수 있도록 순위 기준을 개선했어요. 조회수와 댓글 수에 더해, AI가 분석한 본문 내용과 콘텐츠 품질도 순위에 반영해요.',
+			},
+			{
+				title: '🏷️ 글에 맞는 카테고리를 자동으로 찾아드려요',
+				description:
+					'이제 글을 발행하면 AI가 본문을 읽고 알맞은 카테고리로 자동 분류해 드려요. 카테고리를 직접 고르는 고민은 줄이고, 글쓰기에 더 집중해 보세요. 자동으로 분류된 카테고리는 언제든 직접 수정할 수 있어요.',
+			},
+		],
+		links: [
+			{
+				label: '업데이트 자세히 보기 ↗',
+				href: 'https://www.rilog.kr/@official/posts/740',
+			},
+		],
+	},
 ];
 
 export function getLatestReleaseNote(notes: readonly ReleaseNote[]): ReleaseNote | undefined {
