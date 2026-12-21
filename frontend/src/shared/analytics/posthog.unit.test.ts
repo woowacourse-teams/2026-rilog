@@ -109,7 +109,10 @@ describe('PostHog analytics', () => {
 
 		const options = initMock.mock.calls[0]?.[1] as {
 			autocapture: boolean;
-			capture_performance: boolean;
+			capture_performance: {
+				network_timing: boolean;
+				web_vitals: boolean;
+			};
 			enable_recording_console_log: boolean;
 			capture_pageview: boolean;
 			capture_pageleave: boolean;
@@ -119,7 +122,10 @@ describe('PostHog analytics', () => {
 		expect(initMock).toHaveBeenCalledWith('phc_test', options);
 		expect(options).toMatchObject({
 			autocapture: false,
-			capture_performance: false,
+			capture_performance: {
+				network_timing: false,
+				web_vitals: true,
+			},
 			enable_recording_console_log: false,
 			capture_pageview: true,
 			capture_pageleave: true,
@@ -372,6 +378,80 @@ describe('PostHog analytics', () => {
 		};
 		expect(options.before_send(malformedEvent)).toBeNull();
 		expect(() => options.before_send(null)).not.toThrow();
+	});
+
+	it('before_send는 $web_vitals 중첩 지표의 민감한 URL을 정제하고 측정값과 공개 URL은 유지한다', async () => {
+		vi.stubEnv('NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN', 'phc_test');
+		vi.stubEnv('NEXT_PUBLIC_POSTHOG_HOST', 'https://us.i.posthog.com');
+		const { initializeAnalytics } = await import('./posthog');
+
+		initializeAnalytics();
+		const options = initMock.mock.calls[0]?.[1] as {
+			before_send: (event: unknown) => { properties: Record<string, unknown> } | null;
+		};
+		const performanceEntry = {
+			toJSON: () => ({
+				entryType: 'largest-contentful-paint',
+				startTime: 1234,
+				url: 'https://storage.rilog.test/private/image.png?X-Amz-Signature=aws-secret&safe=kept',
+			}),
+		};
+		const emptyUrlEntry = {
+			entryType: 'largest-contentful-paint',
+			startTime: 800,
+			url: '',
+		};
+		const event = options.before_send({
+			event: '$web_vitals',
+			properties: {
+				$current_url: 'https://www.rilog.kr/write?draftId=42&category=TECH#editor',
+				$web_vitals_LCP_value: 1234,
+				$web_vitals_LCP_event: {
+					name: 'LCP',
+					value: 1234,
+					rating: 'good',
+					$current_url: 'https://www.rilog.kr/write?draftId=42&category=TECH#editor',
+					navigationURL: 'https://www.rilog.kr/auth/github/callback?code=oauth-secret&safe=kept',
+					entries: [performanceEntry, emptyUrlEntry],
+				},
+			},
+		});
+		if (event === null) {
+			throw new Error('before_send unexpectedly dropped a valid $web_vitals event');
+		}
+
+		const topUrl = new URL(String(event.properties.$current_url));
+		expect(topUrl.searchParams.get('draftId')).toBe('[Masked]');
+		expect(topUrl.searchParams.get('category')).toBe('TECH');
+		expect(topUrl.hash).toBe('#editor');
+		expect(event.properties.$web_vitals_LCP_value).toBe(1234);
+
+		const lcpEvent = event.properties.$web_vitals_LCP_event as {
+			name: string;
+			value: number;
+			rating: string;
+			$current_url: string;
+			navigationURL: string;
+			entries: Array<{ startTime: number; url: string }>;
+		};
+		expect(lcpEvent.name).toBe('LCP');
+		expect(lcpEvent.value).toBe(1234);
+		expect(lcpEvent.rating).toBe('good');
+
+		const nestedUrl = new URL(lcpEvent.$current_url);
+		expect(nestedUrl.searchParams.get('draftId')).toBe('[Masked]');
+		expect(nestedUrl.searchParams.get('category')).toBe('TECH');
+		expect(nestedUrl.hash).toBe('#editor');
+
+		const navUrl = new URL(lcpEvent.navigationURL);
+		expect(navUrl.searchParams.get('code')).toBe('[Masked]');
+		expect(navUrl.searchParams.get('safe')).toBe('[Masked]');
+
+		const entryUrl = new URL(lcpEvent.entries[0].url);
+		expect(entryUrl.searchParams.get('X-Amz-Signature')).toBe('[Masked]');
+		expect(entryUrl.searchParams.get('safe')).toBe('kept');
+		expect(lcpEvent.entries[0].startTime).toBe(1234);
+		expect(lcpEvent.entries[1].url).toBe('');
 	});
 
 	it('설정된 환경에서는 사용자 식별과 로그아웃 초기화를 수행한다', async () => {
