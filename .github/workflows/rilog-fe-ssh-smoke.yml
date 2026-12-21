@@ -13,15 +13,31 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Read trusted SSH host fingerprint
+      - name: Read action host fingerprint through trusted SSH
         id: ssh-host
         shell: bash
         env:
+          HOST: ${{ secrets.FE_PROD_SSH_HOST }}
+          USER: ${{ secrets.FE_PROD_SSH_USER }}
+          KEY: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
           KNOWN_HOSTS: ${{ secrets.FE_PROD_SSH_KNOWN_HOSTS }}
         run: |
-          fingerprint=$(printf '%s\n' "$KNOWN_HOSTS" | ssh-keygen -lf /dev/stdin | awk '{print $2}')
-          [[ "$fingerprint" =~ ^SHA256:[A-Za-z0-9+/]+$ ]] || { echo 'Invalid SSH host fingerprint' >&2; exit 1; }
+          set -euo pipefail
+          umask 077
+          SSH_DIR=$(mktemp -d)
+          trap 'rm -rf "$SSH_DIR"' EXIT
+          printf '%s\n' "$KEY" > "$SSH_DIR/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+          ssh -T -i "$SSH_DIR/key" \
+            -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            -o ConnectTimeout=15 \
+            "$USER@$HOST" 'cat /etc/ssh/ssh_host_ecdsa_key.pub' > "$SSH_DIR/host_key.pub"
+          fingerprint=$(ssh-keygen -lf "$SSH_DIR/host_key.pub" | awk '{print $2}')
+          [[ "$fingerprint" =~ ^SHA256:[A-Za-z0-9+/]+$ ]]
           echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "Verified action host fingerprint: $fingerprint"
 
       - name: Prepare harmless transfer probe
         run: |
