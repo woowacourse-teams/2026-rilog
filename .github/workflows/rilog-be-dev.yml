@@ -77,12 +77,20 @@ jobs:
 
   deploy:
     name: Deploy Rilog Dev
-    runs-on: [ self-hosted, Linux, ARM64, rilog-be-dev-v2 ]
+    runs-on: ubuntu-24.04
+    permissions: {}
     needs: build
     if: github.event_name == 'push'
 
     steps:
       - name: Deploy to server
-        run: |
-          cd ~
-          ./deploy.sh
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.DEV_SSH_HOST }}
+          username: ${{ secrets.DEV_SSH_USER }}
+          key: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.DEV_SSH_FINGERPRINT }}
+          script: |
+            set -e
+            cd ~
+            ./deploy.sh
