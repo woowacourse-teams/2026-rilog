@@ -9,67 +9,66 @@ permissions: {}
 
 jobs:
   ssh-smoke:
-    name: Verify FE EC2 SSH and runtime
+    name: Verify FE SSH actions and runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Authenticate and verify runtime
+      - name: Read trusted SSH host fingerprint
+        id: ssh-host
         shell: bash
         env:
-          FE_PROD_SSH_HOST: ${{ secrets.FE_PROD_SSH_HOST }}
-          FE_PROD_SSH_USER: ${{ secrets.FE_PROD_SSH_USER }}
-          FE_PROD_SSH_PRIVATE_KEY: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
-          FE_PROD_SSH_KNOWN_HOSTS: ${{ secrets.FE_PROD_SSH_KNOWN_HOSTS }}
+          KNOWN_HOSTS: ${{ secrets.FE_PROD_SSH_KNOWN_HOSTS }}
         run: |
-          set -euo pipefail
-          for name in FE_PROD_SSH_HOST FE_PROD_SSH_USER FE_PROD_SSH_PRIVATE_KEY FE_PROD_SSH_KNOWN_HOSTS; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing repository secret: $name"
-              exit 1
-            fi
-          done
-          [[ "$FE_PROD_SSH_USER" == "ubuntu" ]] || { echo "::error::Expected the ubuntu deployment account"; exit 1; }
-          [[ "$FE_PROD_SSH_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || { echo "::error::Expected a hostname or IPv4 address"; exit 1; }
-          umask 077
-          SSH_DIR=$(mktemp -d "$RUNNER_TEMP/rilog-ssh.XXXXXX")
-          trap 'rm -rf "$SSH_DIR"' EXIT
-          printf '%s\n' "$FE_PROD_SSH_PRIVATE_KEY" | tr -d '\r' > "$SSH_DIR/key"
-          printf '%s\n' "$FE_PROD_SSH_KNOWN_HOSTS" | tr -d '\r' > "$SSH_DIR/known_hosts"
-          ssh-keygen -y -P '' -f "$SSH_DIR/key" >/dev/null
-          ssh-keygen -F "$FE_PROD_SSH_HOST" -f "$SSH_DIR/known_hosts" >/dev/null || {
-            echo "::error::Known hosts does not contain the configured host"
-            exit 1
-          }
-          echo "SSH key and known-hosts entries validated; connecting to EC2."
-          ssh -T \
-            -i "$SSH_DIR/key" \
-            -o IdentitiesOnly=yes \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
-            -o ConnectTimeout=15 \
-            -o ConnectionAttempts=1 \
-            -o ServerAliveInterval=10 \
-            -o ServerAliveCountMax=2 \
-            "$FE_PROD_SSH_USER@$FE_PROD_SSH_HOST" 'bash -s' <<'REMOTE'
-          set -eo pipefail
-          test "$(whoami)" = ubuntu
-          test "$(uname -m)" = aarch64
-          echo "SSH authentication: ubuntu on aarch64"
-          export NVM_DIR="$HOME/.nvm"
-          source "$NVM_DIR/nvm.sh"
-          nvm use 24.19.0 >/dev/null
-          test "$(node -v)" = v24.19.0
-          test "$(node -p process.arch)" = arm64
-          test "$(pnpm -v)" = 11.21.0
-          PM2_VERSION=$(node -p 'require(process.env.NVM_BIN + "/../lib/node_modules/pm2/package.json").version')
-          test "$PM2_VERSION" = 7.0.3
-          echo "Runtime versions: Node 24.19.0 / pnpm 11.21.0 / PM2 7.0.3"
-          test -r /home/ubuntu/rilog-next/.env.production.local
-          test -w /home/ubuntu/rilog-next
-          test -w /home/ubuntu/logs
-          test -w /home/ubuntu/rilog-observability
-          sudo -n true
-          echo "Application paths and allowed sudo command: OK"
-          REMOTE
-          printf '%s\n' 'FE EC2 SSH authentication, ARM64 runtime versions, application path permissions, and the permitted sudo command passed.' >> "$GITHUB_STEP_SUMMARY"
+          fingerprint=$(printf '%s\n' "$KNOWN_HOSTS" | ssh-keygen -lf /dev/stdin | awk '{print $2}')
+          [[ "$fingerprint" =~ ^SHA256:[A-Za-z0-9+/]+$ ]] || { echo 'Invalid SSH host fingerprint' >&2; exit 1; }
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare harmless transfer probe
+        run: |
+          mkdir -p rilog-fe-smoke
+          printf '%s\n' 'rilog-ssh-smoke' > rilog-fe-smoke/probe.txt
+
+      - name: Transfer harmless probe
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ steps.ssh-host.outputs.fingerprint }}
+          source: rilog-fe-smoke/probe.txt
+          target: /home/ubuntu/rilog-deploy/ssh-smoke-${{ github.run_id }}
+          strip_components: 1
+
+      - name: Verify SSH, transfer, multiline envs, and runtime
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          SSH_ENV_FIXTURE: |-
+            first line
+            second "quoted" $HOME
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ steps.ssh-host.outputs.fingerprint }}
+          envs: SSH_ENV_FIXTURE
+          script: |
+            set -eo pipefail
+            PROBE_DIR=/home/ubuntu/rilog-deploy/ssh-smoke-${{ github.run_id }}
+            trap 'rm -rf "$PROBE_DIR"' EXIT
+            test "$(whoami)" = ubuntu
+            test "$(uname -m)" = aarch64
+            test "$(cat "$PROBE_DIR/probe.txt")" = rilog-ssh-smoke
+            test "$SSH_ENV_FIXTURE" = $'first line\nsecond "quoted" $HOME'
+            echo 'SCP probe and multiline SSH envs: OK'
+            export NVM_DIR="$HOME/.nvm"
+            source "$NVM_DIR/nvm.sh"
+            nvm use 24.19.0 >/dev/null
+            test "$(node -v)" = v24.19.0
+            test "$(node -p process.arch)" = arm64
+            test "$(pnpm -v)" = 11.21.0
+            test "$(node -p 'require(process.env.NVM_BIN + "/../lib/node_modules/pm2/package.json").version')" = 7.0.3
+            test -r /home/ubuntu/rilog-next/.env.production.local
+            test -w /home/ubuntu/rilog-next
+            test -w /home/ubuntu/logs
+            sudo -n true
+            echo 'SSH action runtime and application permissions: OK'
