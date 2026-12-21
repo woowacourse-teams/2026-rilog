@@ -104,3 +104,5 @@ Production 서버에서는 다음 항목을 HTTP 회귀 검증으로 확인한�
 API 수집 실패는 캐시 무효화 전에 끝나 기존 정상 HTML을 보존한다. 스냅샷 저장·무효화 이후 렌더 실패에서도 모든 요청이 이전 HTML로 200을 반환한다고 보장하지 않는다. 갱신 실패는 journal·프로세스 종료 코드로 확인한다.
 
 로컬 fixture 검증은 실제 운영 API, EC2 부팅 순서, systemd 설치 권한, timer 실행 및 Sentry 전달을 증명하지 않는다. 운영 적용 시 앞 절의 상태·journal·실제 HTML 확인을 별도로 수행한다.
+
+서버 명령은 `.github/scripts/fe-deploy-and-refresh.sh`에서 관리한다. self-hosted workflow는 파일을 checkout한 뒤 `FE_TASK=deploy`, `wait`, `refresh`로 배포·예약 갱신 대기·수동 갱신을 실행한다. Node 선택과 갱신 종료 대기는 공통 함수로 사용하며 기존 앱 경로와 배포 순서를 유지한다.

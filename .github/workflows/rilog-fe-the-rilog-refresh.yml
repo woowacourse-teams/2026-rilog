@@ -18,31 +18,18 @@ jobs:
       queue: max
 
     steps:
+      - uses: actions/checkout@v4
+
       - name: Wait for scheduled refresh
-        shell: bash
-        run: |
-          if ! systemctl cat the-rilog-refresh.service >/dev/null 2>&1; then
-            echo 'No scheduled refresh service is installed; continuing with manual refresh.'
-            exit 0
-          fi
-          for attempt in {1..190}; do
-            REFRESH_STATE=$(systemctl show --property=ActiveState --value the-rilog-refresh.service)
-            if [[ "$REFRESH_STATE" == 'inactive' || "$REFRESH_STATE" == 'failed' ]]; then
-              exit 0
-            fi
-            if [[ "$attempt" == 190 ]]; then
-              echo 'The scheduled refresh did not finish before the wait limit.' >&2
-              exit 1
-            fi
-            sleep 2
-          done
+        env:
+          FE_TASK: wait
+        run: bash .github/scripts/fe-deploy-and-refresh.sh
 
       - name: Capture data and verify refreshed HTML
-        shell: bash
+        env:
+          FE_TASK: refresh
+        run: bash .github/scripts/fe-deploy-and-refresh.sh
+
+      - name: Report refresh success
         run: |
-          cd /home/ubuntu/rilog-next
-          export NVM_DIR="$HOME/.nvm"
-          source "$NVM_DIR/nvm.sh"
-          nvm use 24.19.0 >/dev/null
-          node --env-file=.env.production.local scripts/refresh-the-rilog.mjs
           printf '%s\n' 'The Rilog production HTML was refreshed and verified from the current backend data.' >> "$GITHUB_STEP_SUMMARY"
