@@ -24,7 +24,6 @@ public record PostUpdateRequest(
         @NotNull(message = "본문은 필수입니다.")
         JsonNode content,
 
-        @NotNull(message = "카테고리는 필수입니다.")
         Category category,
 
         @NotNull(message = "공개 범위는 필수입니다.")
@@ -33,7 +32,9 @@ public record PostUpdateRequest(
         @Size(max = 512, message = "썸네일 이미지 URL은 512자 이하여야 합니다.")
         String thumbnailImageUrl,
 
-        Long chapterId
+        Long chapterId,
+
+        Boolean categoryChanged
 
 ) {
 
@@ -45,7 +46,8 @@ public record PostUpdateRequest(
                 category,
                 visibility,
                 thumbnailImageUrl,
-                chapterId
+                chapterId,
+                categoryChanged
         );
     }
 

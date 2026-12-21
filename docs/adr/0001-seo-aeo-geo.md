@@ -45,3 +45,11 @@ Canonical metadata와 crawler 정책은 프론트엔드가 담당한다. 공개 
 - 감수하는 비용/위험: `NEXT_PUBLIC_SITE_URL` 변경 시 OG 캐시 무효화 필요(Facebook debugger 재스크랩), `h1` 다운그레이드 시 기존 글 스타일 미세 변화.
 - migration/rollback: sitemap 프록시를 되돌릴 때는 백엔드 XML 경로와 robots의 sitemap 주소가 함께 유효한지 확인한다. 프론트엔드 정적 sitemap fallback은 두지 않는다.
 - 다시 검토할 조건: 백엔드 sitemap 경로·응답 계약이나 canonical host 정책이 바뀔 때, 공개 URL이 50k를 넘어 sitemap index 분할이 필요할 때, 또는 실제 CWV 측정에서 성능 개선 작업이 필요할 때.
+
+## 2026-12-11 게시글 출처 표현 적용
+
+STANDARD 게시글에 한해 SSR BlogPosting을 제공한다. author는 실제 작성자의 Person과 공개 개인 블로그 URL이며, isPartOf는 게시 공간의 Blog이다. 팀 게시 공간과 작성자를 구분한다. publisher의 책임 주체가 확인되지 않았으므로 publisher를 임의로 지정하지 않는다. 공식 큐레이션은 원저자·큐레이터 계약을 확인할 때까지 적용하지 않는다.
+
+날짜는 현재 FE의 시간대 없는 문자열 UTC 해석과 BE sitemap의 Asia/Seoul 해석이 다르다. 저장은 LocalDateTime.now() 또는 systemDefault()에 의존하며 추적되는 Dockerfile에는 JVM timezone 설정이 없다. 운영 JVM과 저장시각 의미는 이 변경에서 확인하지 못했다. 따라서 datePublished와 dateModified는 생략한다. 기존 표시 날짜와 저장 데이터는 보정하지 않는다. 운영 시간대와 일반 발행·이관 계약을 확인한 후 날짜 연결을 재검토한다.
+
+이 변경은 구조화 데이터의 정보 정확성을 개선한다. 앞선 이유 절의 AI 인용에 대한 직접 효과와 h1 중복의 랭킹 영향은 검증된 인과로 해석하지 않는다. 구조화 데이터는 AI 인용의 필수 조건이나 노출 보장이 아니다. Google-Extended는 Google 검색봇과 별도이며 Gemini/Vertex의 학습·grounding 용도도 구분해야 한다. 기존 robots 정책은 유지한다.
