@@ -4,6 +4,7 @@ import AboutPageLink from '@/features/analytics/ui/AboutPageLink';
 import AboutPageViewTracker from '@/features/analytics/ui/AboutPageViewTracker';
 import { APP_ROUTES } from '@/shared/routes/app-routes';
 import { createSocialMetadata, DEFAULT_OG_IMAGE, SITE_NAME } from '@/shared/seo/create-social-metadata';
+import { withFeedAlternates } from '@/shared/seo/feed-alternates';
 import Divider from '@/shared/ui/divider/Divider';
 
 import styles from './AboutPage.module.css';
@@ -13,7 +14,7 @@ import HeroMeaningTransition from './HeroMeaningTransition';
 const ABOUT_DESCRIPTION = `생각과 경험을 깊이 기록하고, 서로의 이야기를 발견하며 함께 성장하는 블로그 ${SITE_NAME}을 소개합니다.`;
 
 export const metadata: Metadata = {
-	alternates: { canonical: APP_ROUTES.about },
+	alternates: withFeedAlternates({ canonical: APP_ROUTES.about }),
 	description: ABOUT_DESCRIPTION,
 	title: 'About',
 	...createSocialMetadata({

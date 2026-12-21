@@ -11,12 +11,13 @@ import {
 	SITE_DESCRIPTION,
 	SITE_NAME,
 } from '@/shared/seo/create-social-metadata';
+import { withFeedAlternates } from '@/shared/seo/feed-alternates';
 import PostFeed from '@/widgets/post-feed/PostFeed';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-	alternates: { canonical: '/feeds' },
+	alternates: withFeedAlternates({ canonical: '/feeds' }),
 	title: { absolute: SITE_NAME },
 	...createSocialMetadata({
 		description: SITE_DESCRIPTION,

@@ -7,7 +7,6 @@ import kr.rilog.domain.blog.repository.BlogMemberRepository;
 import kr.rilog.domain.blog.repository.BlogRepository;
 import kr.rilog.domain.post.entity.Post;
 import kr.rilog.domain.post.entity.vo.PostContent;
-import kr.rilog.domain.post.entity.vo.PostDetail;
 import kr.rilog.domain.post.exception.PostException;
 import kr.rilog.domain.post.repository.PostRepository;
 import kr.rilog.domain.post.service.dto.command.DraftOverwriteCommand;
@@ -28,6 +27,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.LocalDateTime;
 
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.ALREADY_BLOG_MEMBER_LEFT;
+import static kr.rilog.domain.post.entity.enums.Category.UNCATEGORIZED;
+import static kr.rilog.domain.post.entity.enums.CategorySource.AUTO;
 import static kr.rilog.domain.post.entity.enums.PostStatus.DRAFT;
 import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
 import static kr.rilog.domain.post.exception.PostErrorInformation.DRAFT_NOT_FOUND;
@@ -192,15 +193,13 @@ class DraftServiceIntegrationTest extends ServiceSupport {
 
         // then
         Post publishedPost = postRepository.findById(draft.getId()).orElseThrow();
-        PostDetail publishedDetail = new PostDetail(
-                publishedPost.getTitle(),
-                publishedPost.getContent().getContent(),
-                publishedPost.getCategory(),
-                publishedPost.getVisibility(),
-                publishedPost.getThumbnailImageUrl()
-        );
         assertSoftly(softly -> {
-            softly.assertThat(publishedDetail).isEqualTo(command.toDetail());
+            softly.assertThat(publishedPost.getTitle()).isEqualTo(command.title());
+            softly.assertThat(publishedPost.getContent().getContent()).isEqualTo(command.content());
+            softly.assertThat(publishedPost.getCategory()).isEqualTo(UNCATEGORIZED);
+            softly.assertThat(publishedPost.getCategorySource()).isEqualTo(AUTO);
+            softly.assertThat(publishedPost.getVisibility()).isEqualTo(command.visibility());
+            softly.assertThat(publishedPost.getThumbnailImageUrl()).isEqualTo(command.thumbnailImageUrl());
             softly.assertThat(publishedPost.getStatus()).isEqualTo(PUBLISHED);
             softly.assertThat(publishedPost.getPublishedAt()).isAfter(BASE_PUBLISHED_AT);
             softly.assertThat(publishedPost.getColog()).isNull();

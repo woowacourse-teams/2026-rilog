@@ -22,6 +22,10 @@ image-server:
   secret: test-image-server-secret-at-least-32-chars
 
 post:
+  analysis:
+    enabled: false
+    fallback:
+      enabled: false
   trending:
     enabled: false
   view:

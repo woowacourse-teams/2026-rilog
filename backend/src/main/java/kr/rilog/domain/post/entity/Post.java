@@ -6,6 +6,7 @@ import kr.rilog.domain.blog.entity.BlogMember;
 import kr.rilog.domain.blog.exception.BlogException;
 import kr.rilog.domain.chapter.entity.Chapter;
 import kr.rilog.domain.post.entity.enums.Category;
+import kr.rilog.domain.post.entity.enums.CategorySource;
 import kr.rilog.domain.post.entity.enums.PostStatus;
 import kr.rilog.domain.post.entity.enums.PostType;
 import kr.rilog.domain.post.entity.enums.PostVisibility;
@@ -32,6 +33,8 @@ import java.util.Objects;
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.DUPLICATED_PUBLISH;
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.RILOG_POST_PUBLISH_FORBIDDEN;
 import static kr.rilog.domain.post.entity.enums.PostStatus.PUBLISHED;
+import static kr.rilog.domain.post.exception.PostErrorInformation.CATEGORY_CLASSIFICATION_PENDING;
+import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_POST_CATEGORY;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_THE_RILOG_METADATA;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_THE_RILOG_POST;
 import static kr.rilog.domain.post.exception.PostErrorInformation.NOT_POST_AUTHOR;
@@ -94,6 +97,11 @@ public class Post extends BaseEntity {
     @Column(nullable = true)
     private Category category;
 
+    @Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category_source", nullable = false)
+    private CategorySource categorySource = CategorySource.MANUAL;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PostStatus status;
@@ -133,25 +141,18 @@ public class Post extends BaseEntity {
                 .build();
     }
 
-    public static Post create( // THINK Mapper ... ?
-                               Blog rilog,
-                               User owner,
-                               PostDetail detail,
-                               Chapter chapter
-    ) {
-        return Post.builder()
-                .colog(null)
-                .rilog(rilog)
-                .user(owner)
-                .chapter(chapter)
-                .title(detail.title())
-                .content(PostContent.from(detail.content()))
-                .category(detail.category())
-                .visibility(detail.visibility())
-                .thumbnailImageUrl(detail.thumbnailUrl())
-                .publishedAt(LocalDateTime.now())
-                .status(PUBLISHED)
-                .build();
+    public static Post create(Blog rilog, User owner, PostDetail detail, Chapter chapter) {
+        return create(null, rilog, owner, detail, chapter);
+    }
+
+    public static Post createStandard(Blog rilog, User owner, PostDetail detail, Chapter chapter) {
+        return createStandard(null, rilog, owner, detail, chapter);
+    }
+
+    public static Post createStandard(Blog colog, Blog rilog, User owner, PostDetail detail, Chapter chapter) {
+        Post post = create(colog, rilog, owner, detail, chapter);
+        post.startAutomaticClassification();
+        return post;
     }
 
     public static Post createImportedToRilog(Blog rilog, User writer, PostDetail detail, LocalDateTime publishedAt) {
@@ -210,7 +211,8 @@ public class Post extends BaseEntity {
     }
 
     private static void validateTheRilogDetail(PostType type, PostDetail detail) {
-        if (detail == null || detail.category() == null || detail.visibility() == null
+        if (detail == null || detail.category() == null || detail.category() == Category.UNCATEGORIZED
+                || detail.visibility() == null
                 || TheRilogPostMetadata.isBlankOrTooLong(detail.title(), type.isSpotlight() ? 20 : 512)) {
             throw new PostException(INVALID_THE_RILOG_POST);
         }
@@ -233,16 +235,66 @@ public class Post extends BaseEntity {
                 .build();
     }
 
+    private void startAutomaticClassification() {
+        category = Category.UNCATEGORIZED;
+        categorySource = CategorySource.AUTO;
+    }
+
     public void update(PostDetail detail, Blog targetBlog, Chapter chapter) {
+        update(detail, targetBlog, chapter, null);
+    }
+
+    public void update(PostDetail detail, Blog targetBlog, Chapter chapter, Boolean categoryChanged) {
         validateTargetBlog(targetBlog);
         PostContent updatedContent = PostContent.from(detail.content());
-        this.category = detail.category();
+        applyCategoryEdit(detail.category(), categoryChanged);
         this.visibility = detail.visibility();
         this.title = detail.title();
         this.content = updatedContent;
         this.thumbnailImageUrl = detail.thumbnailUrl();
         this.colog = targetBlog.isColog() ? targetBlog : null;
         this.chapter = chapter;
+    }
+
+    private void applyCategoryEdit(Category requested, Boolean categoryChanged) {
+        if (Boolean.FALSE.equals(categoryChanged)) {
+            return;
+        }
+        if (categoryChanged == null && (requested == null || requested == category || requested == Category.UNCATEGORIZED)) {
+            // 기존 편집기는 본문만 수정해도 카테고리를 다시 보낸다.
+            return;
+        }
+        if (requested == null || requested == Category.UNCATEGORIZED) {
+            throw new PostException(INVALID_POST_CATEGORY);
+        }
+        if (isAwaitingAutomaticCategory()) {
+            if (Boolean.TRUE.equals(categoryChanged)) {
+                throw new PostException(CATEGORY_CLASSIFICATION_PENDING);
+            }
+            // 기존 클라이언트가 보내는 선택값은 무시하고 글 수정은 허용한다.
+            return;
+        }
+        category = requested;
+        categorySource = CategorySource.MANUAL;
+    }
+
+    public boolean isAwaitingAutomaticCategory() {
+        return categorySource == CategorySource.AUTO && category == Category.UNCATEGORIZED;
+    }
+
+    public void applyAnalyzedCategory(Category recommendedCategory) {
+        if (recommendedCategory == null || recommendedCategory == Category.UNCATEGORIZED) {
+            throw new PostException(INVALID_POST_CATEGORY);
+        }
+        if (categorySource == CategorySource.AUTO) {
+            category = recommendedCategory;
+        }
+    }
+
+    public void applyDefaultCategoryIfUncategorized() {
+        if (isAwaitingAutomaticCategory()) {
+            category = Category.DAILY;
+        }
     }
 
     public void update(PostDetail detail, Blog targetBlog) {
@@ -253,12 +305,12 @@ public class Post extends BaseEntity {
         validateIsDraft();
         this.rilog = rilog;
         this.colog = targetBlog.isColog() ? targetBlog : null;
-        this.category = detail.category();
         this.visibility = detail.visibility();
         this.title = detail.title();
         this.content = PostContent.from(detail.content());
         this.thumbnailImageUrl = detail.thumbnailUrl();
         this.chapter = chapter;
+        startAutomaticClassification();
         this.status = PUBLISHED;
         this.publishedAt = LocalDateTime.now();
     }

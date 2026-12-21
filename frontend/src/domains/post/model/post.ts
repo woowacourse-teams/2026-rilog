@@ -46,7 +46,7 @@ export interface PostDetail extends PostSummary {
 	postType: PostType;
 	description: string | null;
 	source: PostSource | null;
-	author: PostDetailAuthor;
+	author: PostDetailAuthor & { hasName: boolean };
 	content: PostContentBlock[];
 	category: PostCategory;
 	chapter: OrderedChapter | null;
