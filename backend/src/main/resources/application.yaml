@@ -6,10 +6,6 @@ spring:
       hibernate:
         type:
           json_format_mapper: jackson3
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -26,8 +22,16 @@ server:
   forward-headers-strategy: framework
 
 post:
+  analysis:
+    # Gemini 호출과 분석 작업 복구만 제어한다. 작업 등록과 기본 분류는 계속 동작한다.
+    enabled: ${POST_ANALYSIS_ENABLED:false}
+    alert-webhook-url: ${POST_ANALYSIS_ALERT_WEBHOOK_URL:}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.1-flash-lite}
   trending:
     enabled: ${POST_TRENDING_ENABLED:true}
+    use-analysis: ${POST_TRENDING_USE_ANALYSIS:false}
     cron: ${POST_TRENDING_CRON:0 0 5,11,17,23 * * *}
     half-life-days: ${POST_TRENDING_HALF_LIFE_DAYS:7}
   view:

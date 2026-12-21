@@ -19,7 +19,7 @@ export interface PostPublishCologOption extends CologOption {
 }
 
 export interface PublicationSettings {
-	category: PostCategory;
+	category: PostCategory | null;
 	blog: TargetBlog | null;
 	chapterId: number | null;
 	representativeImage: File | null;

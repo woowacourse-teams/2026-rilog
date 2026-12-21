@@ -4,6 +4,15 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+auth:
+  session:
+    cleanup:
+      enabled: false
+
+github:
+  oauth:
+    client-id: test-github-client-id
+
 internal-api:
   lambda:
     secret: test-internal-lambda-secret-at-least-32-chars
@@ -13,6 +22,10 @@ image-server:
   secret: test-image-server-secret-at-least-32-chars
 
 post:
+  analysis:
+    enabled: false
+    fallback:
+      enabled: false
   trending:
     enabled: false
   view:

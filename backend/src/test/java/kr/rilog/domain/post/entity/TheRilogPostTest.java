@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static kr.rilog.domain.blog.exception.BlogErrorInformation.RILOG_POST_PUBLISH_FORBIDDEN;
 import static kr.rilog.domain.post.entity.enums.Category.TECH;
+import static kr.rilog.domain.post.entity.enums.CategorySource.MANUAL;
 import static kr.rilog.domain.post.entity.enums.PostVisibility.PUBLIC;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_THE_RILOG_METADATA;
 import static kr.rilog.domain.post.exception.PostErrorInformation.INVALID_THE_RILOG_POST;
@@ -101,6 +102,20 @@ class TheRilogPostTest {
         Post post = spotlight("기술 소개", "설명");
 
         assertThat(post.getPostType()).isEqualTo(PostType.ENTERPRISE_SPOTLIGHT);
+    }
+
+    @Test
+    @DisplayName("더 리로그 글을 발행하면 지정한 카테고리를 수동 분류로 보존한다.")
+    void theRilogPostKeepsRequestedCategory() {
+        // given
+        PostDetail detail = postDetail("기술 소개");
+
+        // when
+        Post post = Post.createTheRilog(theRilog, writer, detail, spotlights, spotlightMetadata("설명"));
+
+        // then
+        assertThat(post.getCategory()).isEqualTo(detail.category());
+        assertThat(post.getCategorySource()).isEqualTo(MANUAL);
     }
 
     @Test

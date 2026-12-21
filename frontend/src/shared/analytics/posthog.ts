@@ -17,6 +17,7 @@ const OAUTH_CALLBACK_PATH_PATTERN =
 const DRAFT_API_PATH_PATTERN = /(\/v\d+\/drafts\/)([^/?#]+)/gi;
 const USER_LOOKUP_API_PATH_PATTERN = /^(\/v1\/users\/)([^/?#]+)$/i;
 const WRITE_ROUTE_PATH_PATTERN = /^\/write(?:\/|$)/i;
+const WEB_VITALS_METRIC_EVENT_KEY_PATTERN = /^\$web_vitals_[a-z]+_event$/i;
 
 const isAbsoluteUrl = (value: string) => /^[a-z][a-z\d+.-]*:/i.test(value);
 
@@ -122,6 +123,48 @@ const maskCapturedNetworkRequest = (request: CapturedNetworkRequest): CapturedNe
 	}
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const hasToJson = (value: Record<string, unknown>): value is Record<string, unknown> & { toJSON: () => unknown } =>
+	typeof value.toJSON === 'function';
+
+const sanitizeWebVitalsEntry = (entry: unknown): unknown => {
+	if (!isRecord(entry)) {
+		return entry;
+	}
+
+	const serialized = hasToJson(entry) ? entry.toJSON() : entry;
+	if (!isRecord(serialized)) {
+		return entry;
+	}
+
+	if (typeof serialized.url === 'string' && serialized.url.length > 0) {
+		return { ...serialized, url: sanitizeAnalyticsUrl(serialized.url) };
+	}
+
+	return entry;
+};
+
+const sanitizeWebVitalsMetricEvent = (value: unknown): unknown => {
+	if (!isRecord(value)) {
+		return value;
+	}
+
+	const metricEvent: Record<string, unknown> = { ...value };
+	if (typeof metricEvent.$current_url === 'string') {
+		metricEvent.$current_url = sanitizeAnalyticsUrl(metricEvent.$current_url);
+	}
+	if (typeof metricEvent.navigationURL === 'string') {
+		metricEvent.navigationURL = sanitizeAnalyticsUrl(metricEvent.navigationURL);
+	}
+	if (Array.isArray(metricEvent.entries)) {
+		metricEvent.entries = metricEvent.entries.map(sanitizeWebVitalsEntry);
+	}
+
+	return metricEvent;
+};
+
 const sanitizeBeforeSend = (event: CaptureResult | null): CaptureResult | null => {
 	if (event === null) {
 		return null;
@@ -136,6 +179,8 @@ const sanitizeBeforeSend = (event: CaptureResult | null): CaptureResult | null =
 		for (const key of Object.keys(properties)) {
 			if (/^(?:\$?current_url|\$?referrer)$/i.test(key) && typeof properties[key] === 'string') {
 				properties[key] = sanitizeAnalyticsUrl(properties[key]);
+			} else if (WEB_VITALS_METRIC_EVENT_KEY_PATTERN.test(key)) {
+				properties[key] = sanitizeWebVitalsMetricEvent(properties[key]);
 			}
 		}
 
@@ -194,7 +239,10 @@ export const initializeAnalytics = () => {
 				api_host: host,
 				defaults: '2026-08-29',
 				autocapture: false,
-				capture_performance: false,
+				capture_performance: {
+					network_timing: false,
+					web_vitals: true,
+				},
 				enable_recording_console_log: false,
 				capture_pageview: true,
 				capture_pageleave: true,

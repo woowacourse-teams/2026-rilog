@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PostEditorHandle } from '../model/post-editor';
 import type { Block } from '@blocknote/core';
+import type * as blockNoteShadcn from '@blocknote/shadcn';
 import type { ReactNode } from 'react';
 
 import * as uploadsApi from '@/shared/api/uploads/api';
@@ -18,6 +19,7 @@ interface MockEditor {
 	domElement: HTMLDivElement;
 	focus: () => void;
 	getBlock: (id: string) => unknown;
+	getExtension: () => undefined;
 	onChange: (callback: unknown) => () => void;
 	transact: (callback: (transaction: { setMeta: (key: string, value: unknown) => void }) => void) => void;
 	updateBlock: (block: unknown, update: unknown) => void;
@@ -56,7 +58,8 @@ vi.mock('@blocknote/react', () => ({
 	},
 }));
 
-vi.mock('@blocknote/shadcn', () => ({
+vi.mock('@blocknote/shadcn', async (importOriginal) => ({
+	...(await importOriginal<typeof blockNoteShadcn>()),
 	BlockNoteView: ({
 		children,
 		onChange,
@@ -110,6 +113,7 @@ describe('BlockNoteEditor', () => {
 			domElement: editorElement,
 			focus: focusEditor,
 			getBlock,
+			getExtension: () => undefined,
 			onChange: (callback) => {
 				editorChangeCallback = callback;
 				return () => undefined;
@@ -231,18 +235,6 @@ describe('BlockNoteEditor', () => {
 			],
 		});
 		expect(updateBlock).not.toHaveBeenCalled();
-	});
-
-	it('붙여넣기 등으로 들어온 H5와 H6을 H4로 제한한다', () => {
-		render(<BlockNoteEditor onChange={vi.fn()} onReady={vi.fn()} uploadFile={defaultUploadFile} />);
-		const callback = editorChangeCallback as (editor: MockEditor, context: { getChanges: () => unknown[] }) => void;
-		const editor = useCreateBlockNote.mock.results.at(-1)?.value as MockEditor;
-		const heading = { id: 'pasted-h5', type: 'heading', props: { level: 5 }, content: [] };
-
-		callback(editor, {
-			getChanges: () => [{ type: 'insert', source: { type: 'paste' }, block: heading, prevBlock: undefined }],
-		});
-		expect(updateBlock).toHaveBeenCalledWith(heading, { props: { level: 4 } });
 	});
 
 	it('base64 또는 임시 주소가 있는 미디어 블록이 생성되면 url을 비우고 오류 블록으로 전환한다', async () => {

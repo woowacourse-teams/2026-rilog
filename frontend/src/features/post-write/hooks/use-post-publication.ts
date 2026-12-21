@@ -8,6 +8,7 @@ import type {
 	PublishPost,
 	PublishPostResult,
 } from '@/features/post-write/model/post-publication';
+import { getApiErrorMessage } from '@/shared/api/api-error';
 
 type PublishState = { status: 'idle' } | { status: 'pending' } | { status: 'error'; message: string };
 
@@ -21,8 +22,9 @@ interface UsePostPublicationOptions {
 	onFailed?: (error: unknown) => void;
 }
 
+// 서버가 내려준 오류 메시지(예: INVALID_POST_CATEGORY)를 우선 노출한다.
 const getPublishErrorMessage = (error: unknown) =>
-	error instanceof Error ? error.message : '발행하지 못했습니다. 입력한 내용은 유지되며 다시 시도할 수 있습니다.';
+	getApiErrorMessage(error, '발행하지 못했습니다. 입력한 내용은 유지되며 다시 시도할 수 있습니다.');
 
 export function usePostPublication({ publishPost, onPublished, onFailed }: UsePostPublicationOptions) {
 	const isPublishingRef = useRef(false);

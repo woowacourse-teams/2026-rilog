@@ -35,9 +35,6 @@ dependencies {
 	// Local viewer records; version managed by Spring Boot BOM
 	implementation("com.github.ben-manes.caffeine:caffeine")
 
-	// Redis
-	implementation("org.springframework.boot:spring-boot-starter-data-redis")
-
 	// AWS SDK S3
 	implementation(platform("software.amazon.awssdk:bom:2.25.0"))
 	implementation("software.amazon.awssdk:s3")

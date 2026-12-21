@@ -173,6 +173,13 @@ describe('renderPostDetailContent', () => {
 		expect(html.match(/&lt;script&gt;unsafe&lt;\/script&gt;/g)).toHaveLength(3);
 	});
 
+	it('정적 HTML의 코드 언어 선택 상자에 저장된 언어를 선택 상태로 표시한다', async () => {
+		const html = await renderPostDetailContent([code('sql-code', 'UPDATE stock SET count = count - 1', 'sql')]);
+
+		expect(html).toMatch(/<option value="sql" selected(="")?>SQL<\/option>/);
+		expect(html.match(/<option[^>]* selected/g)).toHaveLength(1);
+	});
+
 	it('이미지 블록을 정적 HTML 이미지로 변환한다', async () => {
 		const html = await renderPostDetailContent([IMAGE_BLOCK]);
 

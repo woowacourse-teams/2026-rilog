@@ -33,7 +33,7 @@ class TrendingServiceTest {
         // given
         TrendingPostQueryRepository repository = mock(TrendingPostQueryRepository.class);
         Clock clock = Clock.fixed(Instant.parse("2026-04-29T15:00:00Z"), ZoneOffset.UTC);
-        TrendingProperties properties = new TrendingProperties(7, ZoneId.of("Asia/Seoul"));
+        TrendingProperties properties = new TrendingProperties(7, ZoneId.of("Asia/Seoul"), false);
         TrendingService service = new TrendingService(repository, properties, clock);
         FullFeedSearchCommand command = new FullFeedSearchCommand(Category.TECH, BlogType.RILOG, 1, 2);
         PageRequest pageable = PageRequest.of(1, 2);

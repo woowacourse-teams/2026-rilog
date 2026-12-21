@@ -6,7 +6,11 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import java.time.ZoneId;
 
 @ConfigurationProperties(prefix = "post.trending")
-public record TrendingProperties(@DefaultValue("7") double halfLifeDays, ZoneId postTimeZone) {
+public record TrendingProperties(
+        @DefaultValue("7") double halfLifeDays,
+        ZoneId postTimeZone,
+        @DefaultValue("false") boolean useAnalysis
+) {
 
     public TrendingProperties {
         if (!Double.isFinite(halfLifeDays) || halfLifeDays <= 0) {

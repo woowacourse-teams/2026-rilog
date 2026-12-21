@@ -1,11 +1,13 @@
 import { devices, expect, test } from '@playwright/test';
 
-import type { Page, Route } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { RELEASE_NOTE_STORAGE_KEY } from '@/features/release-notes/model/release-note-storage';
 import { getLatestReleaseNote, RELEASE_NOTES } from '@/features/release-notes/model/release-notes';
 
-import { AUTH_REFRESH_ROUTE, mockAuthenticatedAccess } from './fixtures/authenticated-access';
+import { AUTH_REFRESH_ROUTE } from './fixtures/authenticated-access';
+import { enableWriteAccess, respond } from './fixtures/write-access';
+import { plain, readWriteEditor, snapshot } from './fixtures/write-editor';
 import { REQUIRED_E2E_FLOW_TAGS } from './required-flows';
 
 const TEST_IMAGE_BYTES = Buffer.from(
@@ -18,32 +20,6 @@ const IPHONE_13 = {
 	isMobile: devices['iPhone 13'].isMobile,
 	userAgent: devices['iPhone 13'].userAgent,
 	viewport: devices['iPhone 13'].viewport,
-};
-
-const respond = (route: Route, data: unknown) =>
-	route.fulfill({
-		contentType: 'application/json',
-		body: JSON.stringify({ status: 200, message: 'E2E fixture', data }),
-	});
-
-const enableWriteAccess = async (page: Page) => {
-	await page.route('**/v1/**', (route) => route.abort('failed'));
-	await mockAuthenticatedAccess(page);
-	await page.route('**/v1/posts/count', (route) => respond(route, { totalPostsCount: 0 }));
-	await page.route('**/v1/drafts/me?*', (route) =>
-		respond(route, { drafts: [], page: 0, size: 10, numberOfElements: 0, hasNext: false }),
-	);
-	await page.route('**/v1/users/me/cologs/overview', (route) => respond(route, []));
-	await page.route('**/v1/uploads/presigned-url', (route) =>
-		respond(route, {
-			uploadId: 'e2e-upload-id',
-			objectKey: 'rilog/images/originals/e2e-upload.png',
-			uploadUrl: new URL('/e2e-upload', page.url()).href,
-			headers: {},
-			expiresAt: '2026-08-28T00:00:00Z',
-		}),
-	);
-	await page.route('**/e2e-upload', (route) => route.fulfill({ status: 200 }));
 };
 
 const prepareGuestWriteLogin = async (page: Page) => {
@@ -153,6 +129,177 @@ test('글쓰기 로그인 콜백이 실패하면 글쓰기 화면으로 이동�
 test.describe('글 작성 브라우저 흐름', () => {
 	test.beforeEach(async ({ page }) => {
 		await enableWriteAccess(page);
+	});
+
+	const readEditorSelection = (page: Page) =>
+		page.evaluate(() => {
+			const selection = window.getSelection();
+			return {
+				text: selection?.toString(),
+				anchorText: selection?.anchorNode?.textContent,
+				anchorOffset: selection?.anchorOffset,
+				focusText: selection?.focusNode?.textContent,
+				focusOffset: selection?.focusOffset,
+			};
+		});
+
+	for (const { name, prefix, keys } of [
+		{ name: '첫 문단', prefix: '', keys: ['Tab', 'Shift+Tab'] },
+		{ name: '최상위 제목', prefix: '# ', keys: ['Shift+Tab'] },
+	]) {
+		test(`${name}에서 들여쓰기 동작이 불가능하면 내용과 커서가 유지된다`, async ({ page }) => {
+			await page.goto('/write');
+			const editor = page.getByRole('textbox', { name: '게시글 내용' });
+			await editor.click();
+			if (prefix) await page.keyboard.type(prefix);
+			await page.keyboard.insertText(name);
+			const selection = await readEditorSelection(page);
+			expect(selection.anchorOffset).toBe(name.length);
+
+			for (const key of keys) {
+				await page.keyboard.press(key);
+				await expect(editor).toBeFocused();
+				await expect(editor).toHaveText(name);
+				expect(await readEditorSelection(page)).toEqual(selection);
+			}
+		});
+	}
+
+	test('첫 문단부터 여러 블록을 선택하면 Tab과 Shift+Tab으로 선택과 포커스가 유지된다', async ({ page }) => {
+		await page.goto('/write');
+		const editor = page.getByRole('textbox', { name: '게시글 내용' });
+		await editor.click();
+		await page.keyboard.insertText('첫째 문단');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('둘째 문단');
+		await page.keyboard.press('ControlOrMeta+a');
+		await expect(page.getByRole('button', { name: '진하게', exact: true })).toBeVisible();
+		const selection = await readEditorSelection(page);
+		expect(selection.text).toMatch(/첫째 문단\s+둘째 문단/);
+
+		for (const key of ['Tab', 'Shift+Tab']) {
+			await page.keyboard.press(key);
+			await expect(editor).toBeFocused();
+			await expect(editor.locator('[data-content-type="paragraph"]')).toHaveText(['첫째 문단', '둘째 문단']);
+			expect(await readEditorSelection(page)).toEqual(selection);
+		}
+	});
+
+	test('선택한 여러 문단을 Tab과 Shift+Tab으로 함께 이동하고 각각 한 번에 실행 취소한다', async ({ page }) => {
+		await page.goto('/write');
+		const editor = page.getByRole('textbox', { name: '게시글 내용' });
+		await editor.click();
+		await page.keyboard.insertText('첫째 문단');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('둘째 문단');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('셋째 문단');
+		for (let offset = 0; offset < '둘째 문단\n셋째 문단'.length; offset += 1) {
+			await page.keyboard.press('Shift+ArrowLeft');
+		}
+		await expect(page.getByRole('button', { name: '진하게', exact: true })).toBeVisible();
+		const selection = await readEditorSelection(page);
+		expect(selection.text).toMatch(/^둘째 문단\s+셋째 문단$/);
+		const documentEditor = await readWriteEditor(editor);
+		const original = (await snapshot(documentEditor)).doc;
+		expect(original.map(({ type, content, children }) => ({ type, content, children }))).toEqual(
+			['첫째 문단', '둘째 문단', '셋째 문단'].map((text) => ({
+				type: 'paragraph',
+				content: plain(text),
+				children: [],
+			})),
+		);
+		const [parent, ...children] = original;
+		const indented = [{ ...parent, children }];
+		const expectDocument = (doc: typeof original) =>
+			expect.poll(async () => (await snapshot(documentEditor)).doc).toEqual(doc);
+
+		for (const { key, before, after } of [
+			{ key: 'Tab', before: original, after: indented },
+			{ key: 'Shift+Tab', before: indented, after: original },
+		]) {
+			await page.keyboard.press(key);
+			await expect(editor).toBeFocused();
+			await expectDocument(after);
+			expect(await readEditorSelection(page)).toEqual(selection);
+			await page.keyboard.press('ControlOrMeta+z');
+			await expectDocument(before);
+			await page.keyboard.press('ControlOrMeta+Shift+z');
+			await expectDocument(after);
+		}
+	});
+
+	test('코드 블록의 Tab은 코드에 공백을 추가하고 포커스를 유지한다', async ({ page }) => {
+		await page.goto('/write');
+		const editor = page.getByRole('textbox', { name: '게시글 내용' });
+		await editor.click();
+		await page.keyboard.type('/코드');
+		await page.keyboard.press('Enter');
+		const code = editor.locator('[data-content-type="codeBlock"] pre code');
+		await expect(code).toBeAttached();
+		await page.keyboard.press('Tab');
+		await page.keyboard.insertText('answer');
+		await expect(editor).toBeFocused();
+		await expect.poll(() => code.textContent()).toBe('  answer');
+	});
+
+	test('서식 툴바에 포커스가 있을 때 Tab과 Shift+Tab으로 버튼 사이를 이동한다', async ({ page }) => {
+		await page.goto('/write');
+		const editor = page.getByRole('textbox', { name: '게시글 내용' });
+		await editor.click();
+		await page.keyboard.insertText('서식을 지정할 문단');
+		await page.keyboard.press('Shift+Home');
+		const bold = page.getByRole('button', { name: '진하게', exact: true });
+		const italic = page.getByRole('button', { name: '기울임', exact: true });
+		await expect(bold).toBeVisible();
+		await bold.focus();
+		await page.keyboard.press('Tab');
+		await expect(italic).toBeFocused();
+		await page.keyboard.press('Shift+Tab');
+		await expect(bold).toBeFocused();
+	});
+
+	test('문단 핸들로 셋째 문단의 왼쪽 아래에 놓으면 가이드 위치로 이동하고 실행 취소된다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		const originalOrder = ['첫째 문단', '둘째 문단', '셋째 문단'];
+		await page.keyboard.insertText(originalOrder[0]);
+		for (const text of originalOrder.slice(1)) {
+			await page.keyboard.press('Enter');
+			await page.keyboard.insertText(text);
+		}
+		const editor = page.locator('.post-write-blocknote');
+		const paragraphs = editor.locator('.bn-block-content[data-content-type="paragraph"]');
+		await expect(paragraphs).toHaveText(originalOrder);
+		const target = editor.locator('.bn-block[data-id]').filter({ hasText: originalOrder[2] });
+		const targetBounds = await target.boundingBox();
+		expect(targetBounds).not.toBeNull();
+		if (!targetBounds) return;
+
+		await paragraphs.first().hover();
+		const handle = editor.locator('.bn-side-menu [draggable="true"]');
+		await expect(handle).toBeVisible();
+		const handleBounds = await handle.boundingBox();
+		expect(handleBounds).not.toBeNull();
+		if (!handleBounds) return;
+
+		await page.mouse.move(handleBounds.x + handleBounds.width / 2, handleBounds.y + handleBounds.height / 2);
+		await page.mouse.down();
+		const x = targetBounds.x + targetBounds.width * 0.1;
+		const y = targetBounds.y + targetBounds.height * 0.75;
+		await page.mouse.move(x, y, { steps: 10 });
+		await page.mouse.move(x + 1, y);
+
+		const guideBounds = await page.locator('.post-write-image-row-detach-guide').boundingBox();
+		await page.mouse.up();
+		expect.soft(guideBounds, '놓기 전에 가로 가이드가 보인다').not.toBeNull();
+		if (guideBounds) {
+			expect(guideBounds.width).toBeGreaterThan(guideBounds.height);
+			expect(Math.abs(guideBounds.y + guideBounds.height / 2 - (targetBounds.y + targetBounds.height))).toBeLessThan(1);
+		}
+		await expect(paragraphs).toHaveText([originalOrder[1], originalOrder[2], originalOrder[0]]);
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect(paragraphs).toHaveText(originalOrder);
 	});
 
 	test('독립 이미지 블록을 다른 이미지 아래로 드래그해 세로 순서를 바꾼다', async ({ page }) => {
@@ -413,6 +560,9 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(row.locator('.bn-block-content[data-content-type="paragraph"]')).toHaveCount(0);
 		await expect(paragraphs.filter({ hasText: '본문' })).toHaveCount(1);
 		await page.keyboard.press('Backspace');
+		await expect(row).toHaveCount(0);
+		await expect(images).toHaveCount(1);
+		await page.keyboard.press('ControlOrMeta+z');
 		await expect(row.locator('img')).toHaveCount(2);
 		await expect(row.locator('.bn-block-content[data-content-type="paragraph"]')).toHaveCount(0);
 		await expect(paragraphs.filter({ hasText: '본문' })).toHaveCount(1);
@@ -928,7 +1078,61 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(code).toContainText('const first = 1;\nconst second = 2;');
 	});
 
-	test('H4 마크다운은 제목으로 변환하고 H5 입력은 문단으로 유지한다', async ({ page }) => {
+	test('서식 툴바에 표시된 제목을 선택하면 해당 레벨과 접기 속성이 적용된다', async ({ page }) => {
+		await page.goto('/write');
+		const editor = page.getByRole('textbox', { name: '게시글 내용' });
+		await editor.click();
+		await page.keyboard.insertText('sample');
+		await page.keyboard.press('Shift+ArrowLeft');
+		const blockTypeSelect = page.getByRole('combobox');
+		await blockTypeSelect.click();
+
+		const headingOptions = [
+			'제목1',
+			'제목2',
+			'제목3',
+			'제목4',
+			'접을 수 있는 제목1',
+			'접을 수 있는 제목2',
+			'접을 수 있는 제목3',
+			'접을 수 있는 제목4',
+		];
+		const menu = page.getByRole('listbox');
+		await expect(menu.getByRole('option', { name: /제목/ })).toHaveText(headingOptions);
+
+		for (const [index, label] of headingOptions.entries()) {
+			if (index > 0) {
+				await editor.getByRole('heading', { name: 'sample', exact: true }).dblclick();
+				await blockTypeSelect.click();
+			}
+			await menu.getByRole('option', { name: label, exact: true }).click();
+
+			const level = Number(label.at(-1));
+			const heading = editor.getByRole('heading', { level, name: 'sample', exact: true });
+			await expect(heading).toBeVisible();
+			await expect(editor.locator('[data-content-type="heading"] .bn-toggle-wrapper')).toHaveCount(index < 4 ? 0 : 1);
+		}
+	});
+
+	test('슬래시 메뉴에 지원하는 제목과 접을 수 있는 제목만 표시한다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/제목');
+
+		const headings = page.getByRole('listbox').getByRole('option', { name: /제목/ });
+		await expect(headings).toHaveText([
+			/제목1/,
+			/제목2/,
+			/제목3/,
+			/제목4/,
+			/접을 수 있는 제목1/,
+			/접을 수 있는 제목2/,
+			/접을 수 있는 제목3/,
+			/접을 수 있는 제목4/,
+		]);
+	});
+
+	test('H4 마크다운은 제목으로 변환하고 H5와 H6 입력은 문단으로 유지한다', async ({ page }) => {
 		await page.goto('/write');
 		const editor = page.getByRole('textbox', { name: '게시글 내용' });
 		await editor.click();
@@ -939,10 +1143,13 @@ test.describe('글 작성 브라우저 흐름', () => {
 
 		await page.keyboard.press('Enter');
 		await page.keyboard.type('##### 다섯째 문장');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('###### 여섯째 문장');
 		await expect(page.locator('.post-write-blocknote [data-content-type="heading"]')).toHaveCount(1);
-		await expect(page.locator('.post-write-blocknote [data-content-type="paragraph"]').last()).toContainText(
+		await expect(page.locator('.post-write-blocknote [data-content-type="paragraph"]')).toHaveText([
 			'##### 다섯째 문장',
-		);
+			'###### 여섯째 문장',
+		]);
 	});
 
 	test('제목과 본문 블록 핸들이 텍스트 줄의 세로 중앙에 놓인다', async ({ page }) => {
@@ -1008,21 +1215,20 @@ test.describe('글 작성 브라우저 흐름', () => {
 	);
 
 	for (const title of ['', '토글 제목']) {
-		test(`새 토글은 펼쳐지고 ${title || '빈 제목'}에서 Enter로 내부에 입력한다`, async ({ page }) => {
+		test(`새 토글은 하위 없이 펼쳐지고 ${title || '빈 제목'}에서 Enter로 내부에 입력한다`, async ({ page }) => {
 			await page.goto('/write');
-			await page.getByRole('textbox', { name: '게시글 내용' }).click();
+			const editable = page.getByRole('textbox', { name: '게시글 내용' });
+			await editable.click();
 			await page.keyboard.type('/togglelists');
 			await page.keyboard.press('Enter');
 			const toggle = page.locator('[data-content-type="toggleListItem"]');
 			await expect(toggle.locator('.bn-toggle-wrapper')).toHaveAttribute('data-show-children', 'true');
 			const block = page.locator('.bn-block-outer').filter({ has: toggle }).last();
 			const body = block.locator('[data-content-type="paragraph"]');
-			await expect(body).toBeVisible();
-			if (!title) {
-				await expect
-					.poll(() => body.evaluate((element) => getComputedStyle(element, '::after').content))
-					.toContain('마크다운 단축 문법');
-			}
+			const instance = await readWriteEditor(editable);
+			expect((await snapshot(instance)).doc).toMatchObject([{ type: 'toggleListItem', children: [] }]);
+			await expect(body).toHaveCount(0);
+			await expect(toggle.locator('.bn-toggle-add-block-button')).toBeVisible();
 			if (title) await page.keyboard.insertText(title);
 			await page.keyboard.press('Enter');
 			await page.keyboard.insertText('토글 내부 본문');
@@ -1038,6 +1244,26 @@ test.describe('글 작성 브라우저 흐름', () => {
 			}
 		});
 	}
+
+	test('새 토글을 그대로 발행하면 본문에 빈 하위 문단을 보내지 않는다', async ({ page }) => {
+		await page.route('**/v1/posts', (route) => respond(route, { postId: 42, slug: 'e2e-user' }));
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 제목' }).fill('새 토글 발행');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/togglelists');
+		await page.keyboard.press('Enter');
+		await page.keyboard.insertText('새 토글');
+		await page.getByRole('button', { name: '발행', exact: true }).click();
+		const dialog = page.getByRole('dialog', { name: '게시 설정' });
+		await dialog.getByRole('radio', { name: '개인' }).check();
+		const publication = page.waitForRequest(
+			(request) => request.method() === 'POST' && request.url().endsWith('/v1/posts'),
+		);
+		await dialog.getByRole('button', { name: '발행', exact: true }).click();
+		expect((await publication).postDataJSON()).toMatchObject({
+			content: [{ type: 'toggleListItem', children: [] }],
+		});
+	});
 
 	test('표 마지막 셀 끝의 Enter는 표 아래로 이동하고 Shift+Enter는 셀 안에 줄바꿈한다', async ({ page }) => {
 		await page.goto('/write');

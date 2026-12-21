@@ -136,7 +136,8 @@ const getRatio = (start: number, size: number, value: number) => (size <= 0 ? 0 
 
 /**
  * 커서 위치에서 드롭 가능한 위치를 판정한다. null이면 가이드선을 표시하지 않고 드롭을 막는다.
- * 순서: 에디터 바깥 > 좌우(25%) > 상하(위 40% / 아래 20%). 가운데 40%와 좌우 X는 드롭하지 않는다.
+ * 일반 블록은 높이의 위·아래 절반으로 판정한다.
+ * 이미지와 이미지행은 좌우 25%를 먼저 판정하고, 나머지 너비에서는 위 40%와 아래 20%에서만 드롭을 받는다.
  */
 export const resolveImageRowDrop = (
 	x: number,
@@ -169,6 +170,10 @@ export const resolveImageRowDrop = (
 		return resolveVertical(source, layout, nextIndex - 1, 'bottom');
 	}
 	const block = blocks[blockIndex];
+	const verticalRatio = getRatio(block.rect.top, block.rect.bottom - block.rect.top, y);
+	if (block.kind === 'other') {
+		return resolveVertical(source, layout, blockIndex, verticalRatio < 0.5 ? 'top' : 'bottom');
+	}
 
 	// 좌우 바깥: 같은 높이 블록의 좌/우 가장자리로 간주한다.
 	if (x < editor.left || x > editor.right) {
@@ -208,7 +213,6 @@ export const resolveImageRowDrop = (
 		if (x >= zone.right - width * SIDE_ZONE_RATIO) return resolveHorizontal(source, block, 'right', column);
 	}
 
-	const verticalRatio = getRatio(block.rect.top, block.rect.bottom - block.rect.top, y);
 	if (verticalRatio < TOP_ZONE_RATIO) return resolveVertical(source, layout, blockIndex, 'top');
 	if (verticalRatio >= 1 - BOTTOM_ZONE_RATIO) return resolveVertical(source, layout, blockIndex, 'bottom');
 	return null;

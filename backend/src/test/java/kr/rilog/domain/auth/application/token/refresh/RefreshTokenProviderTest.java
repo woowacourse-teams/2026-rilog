@@ -18,7 +18,6 @@ import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -49,7 +48,7 @@ class RefreshTokenProviderTest {
 
         // then
         assertThat(refreshToken.value()).isEqualTo("raw-refresh-token");
-        verify(refreshSessionStore).save(any(RefreshSession.class), eq(EXPIRATION));
+        verify(refreshSessionStore).save(any(RefreshSession.class));
     }
 
     @Test
@@ -70,7 +69,7 @@ class RefreshTokenProviderTest {
 
         // then
         ArgumentCaptor<RefreshSession> sessionCaptor = ArgumentCaptor.forClass(RefreshSession.class);
-        verify(refreshSessionStore).save(sessionCaptor.capture(), eq(EXPIRATION));
+        verify(refreshSessionStore).save(sessionCaptor.capture());
         RefreshSession session = sessionCaptor.getValue();
         assertThat(session.getUserId()).isEqualTo(1L);
         assertThat(session.getTokenHash()).isEqualTo("hashed-refresh-token");

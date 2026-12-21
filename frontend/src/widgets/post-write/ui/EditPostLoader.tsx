@@ -1,5 +1,7 @@
 'use client';
 
+import { onlineManager } from '@tanstack/react-query';
+
 import ContentLoadFailureTracker from '@/features/analytics/ui/ContentLoadFailureTracker';
 import { useAuth } from '@/features/auth/model/use-auth';
 import { usePostWriteInitialData } from '@/features/post-write/hooks/use-post-write-initial-data';
@@ -32,7 +34,7 @@ export default function EditPostLoader({ slug, postId }: EditPostLoaderProps) {
 		);
 	}
 
-	if (initialDataQuery.isError || initialDataQuery.data === undefined) {
+	if (initialDataQuery.data === undefined) {
 		return (
 			<main className={loaderClassName}>
 				<ContentLoadFailureTracker surface="post_editor" loadPhase="edit_initial_data" error={initialDataQuery.error} />
@@ -49,6 +51,24 @@ export default function EditPostLoader({ slug, postId }: EditPostLoaderProps) {
 			<EditPostController
 				key={postId}
 				postId={postId}
+				refreshCategory={async () => {
+					if (!onlineManager.isOnline() || !navigator.onLine) return undefined;
+
+					// 재연결까지 대기하는 쿼리와 별개로 수정 설정은 기존 분류로 열 수 있어야 한다.
+					let unsubscribe: (() => void) | undefined;
+					const offline = new Promise<undefined>((resolve) => {
+						unsubscribe = onlineManager.subscribe((online) => {
+							if (!online) resolve(undefined);
+						});
+					});
+					try {
+						const result = await Promise.race([initialDataQuery.refetch(), offline]);
+						if (!result || result.isError || result.error) return undefined;
+						return result.data?.settings.category;
+					} finally {
+						unsubscribe?.();
+					}
+				}}
 				initialDocument={initialDataQuery.data.document}
 				initialPublicationSettings={initialDataQuery.data.settings}
 			/>

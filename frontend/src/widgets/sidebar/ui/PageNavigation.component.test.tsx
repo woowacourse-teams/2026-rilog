@@ -27,12 +27,13 @@ const { postsCountQuery } = vi.hoisted(() => {
 
 	return { postsCountQuery: { current } };
 });
-const route = vi.hoisted(() => ({ pathname: '/feeds', searchParams: new URLSearchParams() }));
+const route = vi.hoisted(() => ({ pathname: '/feeds', searchParams: new URLSearchParams(), push: vi.fn() }));
 const analyticsMock = vi.hoisted(() => ({ sidebarFeedFilterClicked: vi.fn() }));
 vi.mock('@/features/analytics/model/events', () => ({ analytics: analyticsMock }));
 vi.mock('next/navigation', () => ({
 	usePathname: () => route.pathname,
 	useSearchParams: () => route.searchParams,
+	useRouter: () => ({ push: route.push }),
 }));
 vi.mock('next/link', () => ({
 	default: ({ prefetch: _prefetch, scroll, onNavigate, ...props }: MockNextLinkProps) => {
@@ -165,7 +166,7 @@ describe('PageNavigation', () => {
 
 	it('/feeds 깊은 스크롤의 일반 클릭은 category를 초기화하고 비-sticky 피드 시작점으로 이동한다', () => {
 		route.searchParams = new URLSearchParams('blogType=personal&category=retrospect');
-		const pushState = vi.spyOn(window.history, 'pushState');
+		const pushState = route.push;
 		const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
 		const animationFrames: FrameRequestCallback[] = [];
 		vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
@@ -189,7 +190,7 @@ describe('PageNavigation', () => {
 		const isDefaultPrevented = fireEvent.click(screen.getByRole('link', { name: '피드 글 123개' }));
 
 		expect(isDefaultPrevented).toBe(false);
-		expect(pushState).toHaveBeenCalledWith(null, '', '/feeds');
+		expect(pushState).toHaveBeenCalledWith('/feeds', { scroll: false });
 		animationFrames.shift()?.(0);
 		animationFrames.shift()?.(1_000);
 		expect(scrollTo).toHaveBeenLastCalledWith({ top: 368, behavior: 'auto' });
@@ -197,7 +198,7 @@ describe('PageNavigation', () => {
 
 	it('피드 밖에서는 링크의 기본 navigation을 막지 않는다', () => {
 		route.pathname = '/@rilog';
-		const pushState = vi.spyOn(window.history, 'pushState');
+		const pushState = route.push;
 		render(<PageNavigation />);
 
 		const isDefaultPrevented = fireEvent.click(screen.getByRole('link', { name: 'Personal' }));

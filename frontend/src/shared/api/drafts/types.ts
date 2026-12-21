@@ -49,7 +49,7 @@ export interface DraftPublishRequest {
 	slug: string;
 	title: string;
 	content: PostContentBlock[];
-	category: PostCategoryRequest;
+	category?: PostCategoryRequest;
 	visibility: DraftPublishVisibilityRequest;
 	thumbnailImageUrl: string | null;
 	chapterId: number | null;

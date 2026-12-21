@@ -2,6 +2,7 @@ import { appendSearchParams } from './append-search-params';
 
 export const APP_ROUTES = {
 	about: '/about',
+	inlineCommentGuide: '/guides/inline-comments',
 	feeds: '/feeds',
 	theRilog: '/the-rilog',
 	cologCreate: '/colog/create',

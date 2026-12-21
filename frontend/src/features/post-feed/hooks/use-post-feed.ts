@@ -11,6 +11,7 @@ import { mapFullFeedPostResponse } from '../lib/map-full-feed-post-response';
 
 interface UsePostFeedOptions extends FullFeedPostsFilters {
 	isEnabled: boolean;
+	initialPage?: number;
 }
 
 const selectPostFeed = (
@@ -20,5 +21,5 @@ const selectPostFeed = (
 	pages: data.pages.map((page) => mapFullFeedPostResponse(page, page.data?.page ?? 0)),
 });
 
-export const usePostFeed = ({ isEnabled, category, blogType, order }: UsePostFeedOptions) =>
-	useFullFeedPostsQuery({ isEnabled, category, blogType, order, select: selectPostFeed });
+export const usePostFeed = ({ isEnabled, category, blogType, order, initialPage }: UsePostFeedOptions) =>
+	useFullFeedPostsQuery({ isEnabled, category, blogType, order, initialPage, select: selectPostFeed });

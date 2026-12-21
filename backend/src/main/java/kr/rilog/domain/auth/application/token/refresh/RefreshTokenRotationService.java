@@ -5,6 +5,7 @@ import kr.rilog.domain.auth.application.token.AuthTokenPairIssuer;
 import kr.rilog.domain.auth.application.port.token.RefreshSessionStore;
 import kr.rilog.domain.auth.application.port.token.RefreshTokenHasher;
 import kr.rilog.domain.auth.entity.RefreshSession;
+import kr.rilog.domain.auth.exception.AuthErrorInformation;
 import kr.rilog.domain.auth.exception.AuthException;
 import kr.rilog.domain.user.entity.OnboardingStatus;
 import kr.rilog.domain.user.entity.User;
@@ -30,30 +31,37 @@ public class RefreshTokenRotationService {
     private final AuthTokenPairIssuer authTokenPairIssuer;
     private final Clock clock;
 
-    @Transactional(noRollbackFor = AuthException.class)
+    @Transactional(noRollbackFor = RefreshRejectedException.class)
     public AuthTokenPair rotate(RefreshToken refreshToken) {
         String tokenHash = refreshTokenHasher.hash(refreshToken);
         RefreshSession currentSession = refreshSessionStore.consume(tokenHash)
-                .orElseThrow(() -> new AuthException(INVALID_REFRESH_TOKEN));
+                .orElseThrow(() -> new RefreshRejectedException(INVALID_REFRESH_TOKEN));
         LocalDateTime now = LocalDateTime.now(clock);
 
         validateExpired(currentSession, now);
         User user = userRepository.findById(currentSession.getUserId())
-                .orElseThrow(() -> new AuthException(INVALID_REFRESH_TOKEN));
-        validateRefreshable(user, currentSession, now);
+                .orElseThrow(() -> new RefreshRejectedException(INVALID_REFRESH_TOKEN));
+        validateRefreshable(user);
 
         return authTokenPairIssuer.issue(user);
     }
 
     private void validateExpired(RefreshSession currentSession, LocalDateTime now) {
         if (currentSession.isExpired(now)) {
-            throw new AuthException(EXPIRED_REFRESH_TOKEN);
+            throw new RefreshRejectedException(EXPIRED_REFRESH_TOKEN);
         }
     }
 
-    private void validateRefreshable(User user, RefreshSession currentSession, LocalDateTime now) {
+    private void validateRefreshable(User user) {
         if (user.getOnboardingStatus() != OnboardingStatus.COMPLETED || !StringUtils.hasText(user.getSlug())) {
-            throw new AuthException(INVALID_REFRESH_TOKEN);
+            throw new RefreshRejectedException(INVALID_REFRESH_TOKEN);
+        }
+    }
+
+    private static final class RefreshRejectedException extends AuthException {
+
+        private RefreshRejectedException(AuthErrorInformation errorInformation) {
+            super(errorInformation);
         }
     }
 

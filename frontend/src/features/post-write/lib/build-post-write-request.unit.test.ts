@@ -6,7 +6,7 @@ import { POST_THUMBNAIL_FALLBACK_URL } from '@/domains/post/lib/post-thumbnail';
 import { getAnalyticsFailureStage } from '@/features/analytics/model/analytics-event';
 import type { PublishPostCommand } from '@/features/post-write/model/post-publication';
 
-import { buildPostWriteRequest } from './build-post-write-request';
+import { buildPostUpdateRequest, buildPostWriteRequest } from './build-post-write-request';
 
 const paragraph: Block = {
 	id: 'paragraph',
@@ -77,7 +77,6 @@ describe('buildPostWriteRequest', () => {
 			slug: 'rilog',
 			title: '게시글 제목',
 			content: [paragraph],
-			category: 'TECH',
 			visibility: 'PUBLIC',
 			thumbnailImageUrl: 'posts/existing.png',
 			chapterId: 12,
@@ -85,13 +84,41 @@ describe('buildPostWriteRequest', () => {
 		expect(uploadRepresentativeImage).not.toHaveBeenCalled();
 	});
 
-	it('회고 카테고리를 게시글 API 요청에 보존한다', async () => {
+	it('최초 발행 요청에는 카테고리를 보내지 않는다', async () => {
 		const command = createCommand();
 		command.settings.category = 'RETROSPECT';
 
 		const request = await buildPostWriteRequest(command, vi.fn());
 
-		expect(request.category).toBe('RETROSPECT');
+		expect(request).not.toHaveProperty('category');
+		expect(request).not.toHaveProperty('categoryChanged');
+	});
+
+	it.each([
+		[
+			'초기값과 다른 카테고리를 고르면 변경으로 보낸다',
+			'TECH',
+			'RETROSPECT',
+			{ category: 'RETROSPECT', categoryChanged: true },
+		],
+		['초기값과 같으면 유지로 보낸다', 'TECH', 'TECH', { categoryChanged: false }],
+		['미분류 글에서 카테고리를 고르지 않으면 유지로 보낸다', null, null, { categoryChanged: false }],
+		['미분류 글에 선택값이 남아 있어도 카테고리 변경을 요청하지 않는다', null, 'DAILY', { categoryChanged: false }],
+	] as const)('수정 요청: %s', async (_, initialCategory, selectedCategory, expected) => {
+		const command = createCommand();
+		command.settings.category = selectedCategory;
+
+		const request = await buildPostUpdateRequest(command, initialCategory, vi.fn());
+
+		expect(request).toEqual({
+			slug: 'rilog',
+			title: '게시글 제목',
+			content: [paragraph],
+			visibility: 'PUBLIC',
+			thumbnailImageUrl: 'posts/existing.png',
+			chapterId: 12,
+			...expected,
+		});
 	});
 
 	it('선택한 대표 이미지를 업로드한 object key를 요청에 사용한다', async () => {

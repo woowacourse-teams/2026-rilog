@@ -12,6 +12,6 @@ public class TrendingConfig {
 
     @Bean
     public TrendingScorePolicy trendingScorePolicy(TrendingProperties properties) {
-        return new LogDecayTrendingScorePolicy(properties.halfLifeDays());
+        return new LogDecayTrendingScorePolicy(properties.halfLifeDays(), properties.useAnalysis());
     }
 }
