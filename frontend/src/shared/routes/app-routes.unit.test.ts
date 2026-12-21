@@ -18,6 +18,7 @@ describe('app routes', () => {
 	it('정적 페이지 경로를 제공한다', () => {
 		expect(APP_ROUTES).toEqual({
 			about: '/about',
+			inlineCommentGuide: '/guides/inline-comments',
 			feeds: '/feeds',
 			theRilog: '/the-rilog',
 			cologCreate: '/colog/create',
