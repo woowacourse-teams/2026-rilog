@@ -53,9 +53,9 @@ artifact 이름은 `the-rilog-build-preparation-<run id>`이며 기존 운영 �
 
 ## GitHub Actions에서 수동 운영 갱신
 
-GitHub 저장소의 **Actions → The Rilog Production Refresh → Run workflow**로 수동 갱신한다. 추가 입력은 없다. 선택한 ref의 workflow 정의로 실행되지만, 작업 대상은 항상 `/home/ubuntu/rilog-next`에 이미 배포된 운영 애플리케이션이다. checkout·의존성 설치·빌드·산출물 배포·PM2 재시작 없이 운영 갱신 스크립트를 실행한다. 운영 `.env.production.local`의 secret을 사용하므로 workflow 입력에 토큰을 넣지 않는다.
+GitHub 저장소의 **Actions → The Rilog Production Refresh → Run workflow**로 수동 갱신한다. 추가 입력은 없다. 선택한 ref의 workflow 정의로 실행되지만, 작업 대상은 항상 `/home/ubuntu/rilog-next`에 이미 배포된 운영 애플리케이션이다. runner에서 서버 명령 파일을 checkout한 뒤 SSH로 실행한다. EC2에서는 의존성 설치·빌드·산출물 배포·PM2 재시작 없이 운영 갱신 스크립트를 실행한다. 운영 `.env.production.local`의 secret을 사용하므로 workflow 입력에 토큰을 넣지 않는다.
 
-GitHub 수동 실행 버튼을 사용하려면 workflow 파일이 저장소 기본 브랜치에 있어야 한다. 기본 브랜치에 반영하고 ISR 코드를 운영에 최초 배포한 뒤 사용할 수 있다. self-hosted `frontend` runner가 실행 중이어야 한다. 매번 갱신할 때 EC2에 직접 접속하거나 sudo를 실행할 필요는 없다.
+GitHub 수동 실행 버튼을 사용하려면 workflow 파일이 저장소 기본 브랜치에 있어야 한다. 기본 브랜치에 반영하고 ISR 코드를 운영에 최초 배포한 뒤 사용할 수 있다. GitHub hosted runner가 FE 전용 SSH 키로 EC2의 `ubuntu` 계정에 접속한다. `FE_PROD_SSH_HOST`, `FE_PROD_SSH_USER`, `FE_PROD_SSH_PRIVATE_KEY`, `FE_PROD_SSH_FINGERPRINT` repository secret과 runner의 SSH 접근이 필요하다. 매번 갱신할 때 사람이 EC2에 직접 접속할 필요는 없다.
 
 운영 deploy job과 수동 refresh job은 `rilog-fe-production` concurrency group을 공유하며 진행 중인 작업을 취소하지 않고 기다린다. `queue: max`로 대기 중인 배포와 갱신도 유지한다. 새 production push도 진행 중인 배포를 취소하지 않는다. 실행 시 이미 진행 중인 systemd 예약 갱신이 있으면 종료를 최대 약 378초 기다린다. 예약 service가 설치되지 않은 서버에서는 이 대기를 생략한다. 예약 작업이 확인 이후 새로 시작해 수동 수집과 겹치면 앱의 동시 갱신 경계에서 409로 거부될 수 있으며 실패한 실행을 나중에 다시 실행한다.
 
@@ -104,3 +104,34 @@ Production 서버에서는 다음 항목을 HTTP 회귀 검증으로 확인한�
 API 수집 실패는 캐시 무효화 전에 끝나 기존 정상 HTML을 보존한다. 스냅샷 저장·무효화 이후 렌더 실패에서도 모든 요청이 이전 HTML로 200을 반환한다고 보장하지 않는다. 갱신 실패는 journal·프로세스 종료 코드로 확인한다.
 
 로컬 fixture 검증은 실제 운영 API, EC2 부팅 순서, systemd 설치 권한, timer 실행 및 Sentry 전달을 증명하지 않는다. 운영 적용 시 앞 절의 상태·journal·실제 HTML 확인을 별도로 수행한다.
+
+## 새 FE EC2로 배포 전환
+
+운영 배포는 production push에서만 실행한다. `rilog-fe-prod.yml`의 수동 실행은 빌드만 하며 새 서버에 배포하지 않는다. 기존 hosted 빌드 산출물을 hosted runner가 EC2에 전송하고, 의존 설치·PM2 실행·timer 설치는 SSH 접속한 ubuntu 계정에서 수행한다. 앱 경로, 메모리 재시작 기준, 환경 secret과 API URL은 유지한다. BE의 SSH secret은 사용하지 않는다.
+
+| repository secret       | 값과 용도                                                    |
+| ----------------------- | ------------------------------------------------------------ |
+| FE_PROD_SSH_HOST        | 새 FE 서버의 공인 IPv4 또는 SSH 호스트 이름                  |
+| FE_PROD_SSH_USER        | ubuntu                                                       |
+| FE_PROD_SSH_PRIVATE_KEY | FE 배포 전용 개인키 전체                                     |
+| FE_PROD_SSH_FINGERPRINT | SSH·SCP action이 사용하는 서버 host key의 SHA256 fingerprint |
+
+빌드 압축파일은 `appleboy/scp-action`으로 전송하고, 서버 명령은 BE와 같은 버전의 `appleboy/ssh-action`으로 실행한다. 직접 SCP 명령을 작성하는 방법보다 action 의존성이 추가되지만 키 파일·접속 옵션·인증 정리 코드를 반복하지 않는다. SCP action은 commit SHA로 고정한다.
+
+런타임 환경변수는 SSH action의 `envs`로 전달하고 서버에서 `umask 077`과 권한 600을 적용해 `.env.production.local`에 저장한다. 일반 build artifact나 전송용 환경 파일에는 넣지 않는다. FE_PROD_SSH_FINGERPRINT를 SSH·SCP action에 전달하며, 값이 없으면 연결 전에 실패한다. 기존 KNOWN_HOSTS는 OpenSSH smoke 검증용으로 유지할 수 있다. action은 OpenSSH와 다른 host key 알고리즘을 선택할 수 있으므로 KNOWN_HOSTS의 fingerprint를 그대로 재사용하지 않는다. 서버의 공개키를 신뢰된 연결로 확인한 뒤 action 접속에서 일치 여부를 검증한다. runner IP는 실행마다 달라질 수 있으므로 기존 SSH smoke 성공이 이후 모든 실행의 네트워크 접근을 보장하지 않는다.
+
+`/home/ubuntu/rilog-deploy/<run_id>-<run_attempt>/`의 빌드 압축파일은 추출 후 제거한다. 전송·사전 검사 실패로 파일이 남으면 해당 실행의 디렉터리를 관리자 계정으로 확인해 제거한다. staging에는 런타임 환경 파일을 만들지 않는다.
+
+최초 전환은 다음 순서로 진행한다.
+
+1. 새 EC2의 Node 24.19.0·pnpm 11.21.0·PM2 7.0.3, 2GB swap, Nginx·인증서, 앱 상태와 제한된 sudo 설정을 준비한다. 관리자 작업은 ec2-user, 앱 작업은 ubuntu로 실행한다.
+2. GitHub hosted SSH smoke에서 인증·host key·ARM64·버전과 경로 접근을 확인한다. ENV_PROD_FE와 ENV_SENTRY_WEBHOOK_FE는 기존 운영 값을 유지한다.
+3. 작업 브랜치의 build를 확인한 뒤 공개 접속을 유지한 상태로 새 EC2에 실제 배포하는 별도 검증을 수행한다. 빌드 성공만으로 SCP·의존 설치·PM2 기동·timer 설치 성공을 판단하지 않는다. 새 서버 배포와 기능 검증 후 workflow 변경을 develop·production 순서로 반영한다. production push도 새 FE_PROD_SSH_HOST에 배포한다.
+4. 배포 성공 후 새 서버에서 `curl -fsS http://127.0.0.1:3000/the-rilog`와 timer를 확인한다. 관리자 ec2-user로 `sudo systemctl enable --now nginx`를 실행하고, Mac에서 `curl --resolve "www.rilog.kr:443:새IP" -I https://www.rilog.kr/`로 공개 DNS 변경 전 TLS와 응답을 확인한다. 브라우저에서도 로그인·기사·이미지를 확인한다.
+5. ubuntu로 `pm2 startup systemd -u ubuntu --hp /home/ubuntu`를 실행한다. 출력된 관리자 명령은 ec2-user에서 실행하고, ubuntu에서 `pm2 save`한다. 관리자 계정으로 `sudo systemctl enable --now certbot-renew.timer`를 실행한다.
+6. 기존 timer 중단과 진행 중 갱신 종료를 확인한 뒤 필요한 최신 상태를 동기화하고 EIP·DNS 또는 프록시 접속 대상을 전환한다. 서버가 바뀌면 FE_PROD_SSH_HOST와 해당 서버의 fingerprint를 함께 확인한다. 구 서버의 PM2 기동 정보와 로그는 새 서버에 덮어쓰지 않는다.
+7. 새 서버에서 인증서 갱신 dry-run, 재부팅 후 복구, 수동 갱신과 다음 오전 6시 갱신을 확인한다. 검증 전에는 기존 서버와 runner를 제거하지 않는다.
+
+단일 앱의 기존 `.next`·public 교체 방식을 유지하므로 이후 배포에도 짧은 중단이 생길 수 있다. SSH·도구·압축파일 사전 검사가 실패하면 교체 전에 종료하지만, 교체 후 의존 설치나 시작이 실패하면 정상 산출물을 다시 배포해야 한다. 공개 접속 전환 후 장애가 생기면 기존 앱을 확인하고 EIP·DNS·프록시를 기존 대상으로 복구하며 새 timer를 중단하고 기존 timer를 재개한다. DB와 S3는 이번 이전에서 변경하지 않는다.
+
+서버 명령은 `.github/scripts/fe-deploy-and-refresh.sh`에서 관리한다. workflow는 SSH action의 `script_path`로 파일 내용을 서버에 전달하므로 새 서버에 미리 스크립트를 설치할 필요는 없다. `FE_TASK=deploy`는 배포, `wait`는 예약 갱신 종료 대기, `refresh`는 배포된 앱의 갱신 CLI를 실행한다. Node 선택과 갱신 종료 대기는 공통 함수로 사용한다. `STAGE_DIR`는 deploy에서만 필요한 빌드 압축파일 경로이며 환경변수와 함께 SSH action의 envs로 전달한다.
