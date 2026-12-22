@@ -19,6 +19,9 @@ on:
       - ".github/workflows/rilog-fe-prod.yml"
       - ".github/scripts/fe-deploy-and-refresh.sh"
 
+permissions:
+  contents: read
+
 concurrency:
   # Never interrupt an in-progress production deploy when a newer push arrives.
   group: ${{ github.workflow }}-${{ github.ref }}
