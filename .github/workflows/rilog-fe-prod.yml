@@ -9,6 +9,7 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/rilog-fe-prod.yml"
+      - ".github/scripts/fe-deploy-and-refresh.sh"
 
   # PR 생성/업데이트 시에는 빌드(build) Job까지만 실행하여 사전 검증
   pull_request:
@@ -16,6 +17,7 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/rilog-fe-prod.yml"
+      - ".github/scripts/fe-deploy-and-refresh.sh"
 
 concurrency:
   # Never interrupt an in-progress production deploy when a newer push arrives.
