@@ -56,7 +56,7 @@ export default function RilogProfileImageField({
 								fit={hasProfileImage ? 'cover' : 'contain'}
 								sizes="100px"
 								className="size-25 bg-background"
-								imageClassName={previewUrl.startsWith('blob:') ? undefined : 'px-5 py-4'}
+								imageClassName={hasProfileImage ? undefined : 'px-5 py-4'}
 							/>
 							{hasProfileImage && (
 								<ImageResetOverlay imageLabel="프로필 이미지" disabled={disabled} onReset={() => handleChange(null)} />
