@@ -961,6 +961,7 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await search.press('ArrowDown');
 		await page.keyboard.press('Enter');
 		await expect(firstCodeBlock).toHaveAttribute('data-language', 'typescript');
+		await expect(firstCodeBlock.locator('pre code')).toContainText('const answer = 42;\nanswer;');
 		expect(await page.evaluate(() => localStorage.getItem('rilog:recent-code-language'))).toBe('typescript');
 
 		await page.close();

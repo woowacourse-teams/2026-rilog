@@ -80,8 +80,10 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 	return (
 		<div
 			className="post-write-code-language"
+			contentEditable={false}
 			ref={rootRef}
 			onKeyDown={(event) => {
+				if (isOpen) event.stopPropagation();
 				if (event.key === 'Escape' && isOpen) {
 					event.preventDefault();
 					event.stopPropagation();
@@ -142,7 +144,10 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 								aria-selected={value === selectedValue}
 								onClick={() => selectLanguage(value)}
 								onKeyDown={(event) => {
-									if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+									if (event.key === 'Enter' || event.key === ' ') {
+										event.preventDefault();
+										selectLanguage(value);
+									} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 										event.preventDefault();
 										focusOption(
 											(index + (event.key === 'ArrowDown' ? 1 : -1) + filteredOptions.length) % filteredOptions.length,
