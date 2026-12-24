@@ -946,7 +946,20 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(firstCodeBlock.locator('pre code')).toContainText('const answer = 42;\nanswer;');
 
 		await firstCodeBlock.getByRole('button', { name: '코드 언어: Plain Text' }).click();
-		await page.getByRole('option', { name: 'TypeScript' }).click();
+		const search = page.getByRole('textbox', { name: '코드 언어 검색' });
+		await expect(search).toBeFocused();
+		await search.fill('no-language-matches');
+		await expect(firstCodeBlock.getByRole('status')).toHaveText('검색 결과가 없습니다.');
+		await search.press('Escape');
+		await expect(firstCodeBlock.getByRole('button', { name: '코드 언어: Plain Text' })).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(search).toHaveValue('');
+		await search.fill('SCRIPT');
+		await expect(page.getByRole('option', { name: 'Plain Text' })).toHaveCount(0);
+		await page.screenshot({ path: '/private/tmp/rilog-963-search.png' });
+		await search.fill('TypeScript');
+		await search.press('ArrowDown');
+		await page.keyboard.press('Enter');
 		await expect(firstCodeBlock).toHaveAttribute('data-language', 'typescript');
 		expect(await page.evaluate(() => localStorage.getItem('rilog:recent-code-language'))).toBe('typescript');
 
@@ -1071,6 +1084,7 @@ test.describe('글 작성 브라우저 흐름', () => {
 		const code = block.locator('pre code');
 		await page.keyboard.type('const first = 1;');
 		await block.getByRole('button', { name: '코드 언어: Plain Text' }).click();
+		await page.getByRole('textbox', { name: '코드 언어 검색' }).fill('JAVAscript');
 		await page.getByRole('option', { name: 'JavaScript' }).click();
 		await expect(block).toHaveAttribute('data-language', 'javascript');
 		await page.keyboard.press('Enter');

@@ -31,111 +31,132 @@ const getLanguageOptions = (languageSelect: HTMLSelectElement): LanguageOption[]
 
 function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropdownProps) {
 	const listboxId = useId();
+	const languageSelectRef = useRef(languageSelect);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const searchRef = useRef<HTMLInputElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
 	const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 	const [isOpen, setIsOpen] = useState(false);
+	const [query, setQuery] = useState('');
 	const [selectedValue, setSelectedValue] = useState(languageSelect.value);
 	const languageOptions = getLanguageOptions(languageSelect);
-	const selectedIndex = Math.max(
-		0,
-		languageOptions.findIndex(({ value }) => value === selectedValue),
+	const selectedLabel = languageOptions.find(({ value }) => value === selectedValue)?.label ?? selectedValue;
+	const filteredOptions = languageOptions.filter(({ label, value }) =>
+		[label, value].some((text) => text.toLowerCase().includes(query.toLowerCase())),
 	);
-	const selectedLabel = languageOptions[selectedIndex]?.label ?? selectedValue;
-
 	useEffect(() => {
-		const handleNativeChange = () => {
+		const handleChange = () => {
 			setSelectedValue(languageSelect.value);
 			saveRecentCodeLanguage(languageSelect.value);
 		};
-		languageSelect.addEventListener('change', handleNativeChange);
-
-		return () => languageSelect.removeEventListener('change', handleNativeChange);
+		languageSelect.addEventListener('change', handleChange);
+		return () => languageSelect.removeEventListener('change', handleChange);
 	}, [languageSelect]);
-
 	useEffect(() => {
-		if (!isOpen) {
-			return;
-		}
-
-		const handleOutsidePointerDown = (event: PointerEvent) => {
-			if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
-				setIsOpen(false);
-			}
+		if (!isOpen) return;
+		searchRef.current?.focus();
+		const handleOutside = (event: PointerEvent) => {
+			if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setIsOpen(false);
 		};
-
-		document.addEventListener('pointerdown', handleOutsidePointerDown);
-		return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+		document.addEventListener('pointerdown', handleOutside);
+		return () => document.removeEventListener('pointerdown', handleOutside);
 	}, [isOpen]);
-
-	const openAndFocusOption = (index: number) => {
+	const openSearch = () => {
+		setQuery('');
 		setIsOpen(true);
-		requestAnimationFrame(() => optionRefs.current[index]?.focus());
 	};
-
 	const selectLanguage = (value: string) => {
-		languageSelect.value = value;
-		languageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		languageSelectRef.current.value = value;
+		languageSelectRef.current.dispatchEvent(new Event('change', { bubbles: true }));
 		setSelectedValue(value);
 		setIsOpen(false);
 		requestAnimationFrame(focusEditor);
 	};
-
-	const moveOptionFocus = (currentIndex: number, direction: -1 | 1) => {
-		const nextIndex = (currentIndex + direction + languageOptions.length) % languageOptions.length;
-		optionRefs.current[nextIndex]?.focus();
+	const focusOption = (index: number) => {
+		const option = optionRefs.current[index];
+		option?.focus();
+		option?.scrollIntoView?.({ block: 'nearest' });
 	};
-
 	return (
-		<div className="post-write-code-language" ref={rootRef}>
+		<div
+			className="post-write-code-language"
+			ref={rootRef}
+			onKeyDown={(event) => {
+				if (event.key === 'Escape' && isOpen) {
+					event.preventDefault();
+					event.stopPropagation();
+					setIsOpen(false);
+					triggerRef.current?.focus();
+				}
+			}}
+		>
 			<button
 				type="button"
+				ref={triggerRef}
 				className="post-write-code-language-trigger"
 				aria-controls={listboxId}
 				aria-expanded={isOpen}
 				aria-haspopup="listbox"
 				aria-label={`코드 언어: ${selectedLabel}`}
-				onClick={() => setIsOpen((isCurrentlyOpen) => !isCurrentlyOpen)}
+				onClick={() => (isOpen ? setIsOpen(false) : openSearch())}
 				onKeyDown={(event) => {
 					if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 						event.preventDefault();
-						openAndFocusOption(event.key === 'ArrowDown' ? selectedIndex : languageOptions.length - 1);
-					} else if (event.key === 'Escape' && isOpen) {
-						event.preventDefault();
-						setIsOpen(false);
+						openSearch();
 					}
 				}}
 			>
 				{selectedLabel}
 			</button>
 			{isOpen && (
-				<div id={listboxId} className="post-write-code-language-listbox" role="listbox" aria-label="코드 언어">
-					{languageOptions.map(({ label, value }, index) => (
-						<button
-							type="button"
-							key={value}
-							ref={(element) => {
-								optionRefs.current[index] = element;
-							}}
-							className="post-write-code-language-option"
-							role="option"
-							aria-selected={value === selectedValue}
-							onClick={() => selectLanguage(value)}
-							onKeyDown={(event) => {
-								if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-									event.preventDefault();
-									moveOptionFocus(index, event.key === 'ArrowDown' ? 1 : -1);
-								} else if (event.key === 'Home' || event.key === 'End') {
-									event.preventDefault();
-									optionRefs.current[event.key === 'Home' ? 0 : languageOptions.length - 1]?.focus();
-								} else if (event.key === 'Escape') {
-									setIsOpen(false);
-									rootRef.current?.querySelector<HTMLButtonElement>('.post-write-code-language-trigger')?.focus();
-								}
-							}}
-						>
-							{label}
-						</button>
-					))}
+				<div className="post-write-code-language-listbox">
+					<input
+						ref={searchRef}
+						className="post-write-code-language-search"
+						aria-label="코드 언어 검색"
+						aria-controls={listboxId}
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.nativeEvent.isComposing) return;
+							if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+								event.preventDefault();
+								focusOption(event.key === 'ArrowDown' ? 0 : filteredOptions.length - 1);
+							} else if (event.key === 'Enter' && filteredOptions[0]) {
+								event.preventDefault();
+								selectLanguage(filteredOptions[0].value);
+							}
+						}}
+					/>
+					{filteredOptions.length === 0 && <p role="status">검색 결과가 없습니다.</p>}
+					<div id={listboxId} role="listbox" aria-label="코드 언어">
+						{filteredOptions.map(({ label, value }, index) => (
+							<button
+								type="button"
+								key={value}
+								ref={(element) => {
+									optionRefs.current[index] = element;
+								}}
+								className="post-write-code-language-option"
+								role="option"
+								aria-selected={value === selectedValue}
+								onClick={() => selectLanguage(value)}
+								onKeyDown={(event) => {
+									if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+										event.preventDefault();
+										focusOption(
+											(index + (event.key === 'ArrowDown' ? 1 : -1) + filteredOptions.length) % filteredOptions.length,
+										);
+									} else if (event.key === 'Home' || event.key === 'End') {
+										event.preventDefault();
+										focusOption(event.key === 'Home' ? 0 : filteredOptions.length - 1);
+									}
+								}}
+							>
+								{label}
+							</button>
+						))}
+					</div>
 				</div>
 			)}
 		</div>
