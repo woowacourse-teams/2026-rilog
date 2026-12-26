@@ -167,7 +167,9 @@ describe('BlockNoteEditor', () => {
 
 		languageTrigger.focus();
 		await user.keyboard('{ArrowDown}');
-		await waitFor(() => expect(screen.getByRole('option', { name: 'JavaScript' })).toHaveFocus());
+		await waitFor(() => expect(screen.getByRole('textbox', { name: '코드 언어 검색' })).toHaveFocus());
+		await user.keyboard('{ArrowDown}');
+		expect(screen.getByRole('option', { name: 'JavaScript' })).toHaveFocus();
 		await user.keyboard('{ArrowDown}');
 		expect(screen.getByRole('option', { name: 'TypeScript' })).toHaveFocus();
 		await user.keyboard('{Escape}');
