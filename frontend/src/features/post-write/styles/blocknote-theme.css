@@ -428,6 +428,7 @@
 }
 
 .post-write-code-language-search {
+	margin-bottom: 0.25rem;
 	position: sticky;
 	top: 0;
 	width: 100%;
@@ -441,4 +442,9 @@
 .post-write-code-language-listbox [role='listbox'] {
 	display: flex;
 	flex-direction: column;
+}
+
+.post-write-code-language-empty {
+	margin: 0;
+	padding: 0.375rem 0.5rem;
 }

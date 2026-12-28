@@ -130,7 +130,11 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 							}
 						}}
 					/>
-					{filteredOptions.length === 0 && <p role="status">검색 결과가 없습니다.</p>}
+					{filteredOptions.length === 0 && (
+						<div className="post-write-code-language-empty" role="status">
+							검색 결과가 없습니다.
+						</div>
+					)}
 					<div id={listboxId} role="listbox" aria-label="코드 언어">
 						{filteredOptions.map(({ label, value }, index) => (
 							<button
