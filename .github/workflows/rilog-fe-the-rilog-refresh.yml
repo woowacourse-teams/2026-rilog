@@ -9,7 +9,7 @@ permissions:
 jobs:
   refresh:
     name: Refresh The Rilog production content
-    runs-on: [self-hosted, frontend]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Share the deployment lock and keep queued runs instead of replacing a pending deploy.
     concurrency:
@@ -18,31 +18,37 @@ jobs:
       queue: max
 
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Check SSH host fingerprint
+        env:
+          SSH_FINGERPRINT: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+        run: test -n "$SSH_FINGERPRINT"
+
       - name: Wait for scheduled refresh
-        shell: bash
-        run: |
-          if ! systemctl cat the-rilog-refresh.service >/dev/null 2>&1; then
-            echo 'No scheduled refresh service is installed; continuing with manual refresh.'
-            exit 0
-          fi
-          for attempt in {1..190}; do
-            REFRESH_STATE=$(systemctl show --property=ActiveState --value the-rilog-refresh.service)
-            if [[ "$REFRESH_STATE" == 'inactive' || "$REFRESH_STATE" == 'failed' ]]; then
-              exit 0
-            fi
-            if [[ "$attempt" == 190 ]]; then
-              echo 'The scheduled refresh did not finish before the wait limit.' >&2
-              exit 1
-            fi
-            sleep 2
-          done
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          FE_TASK: wait
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
 
       - name: Capture data and verify refreshed HTML
-        shell: bash
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          FE_TASK: refresh
+        with:
+          host: ${{ secrets.FE_PROD_SSH_HOST }}
+          username: ${{ secrets.FE_PROD_SSH_USER }}
+          key: ${{ secrets.FE_PROD_SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.FE_PROD_SSH_FINGERPRINT }}
+          envs: FE_TASK
+          script_path: .github/scripts/fe-deploy-and-refresh.sh
+
+      - name: Report refresh success
         run: |
-          cd /home/ubuntu/rilog-next
-          export NVM_DIR="$HOME/.nvm"
-          source "$NVM_DIR/nvm.sh"
-          nvm use 24.19.0 >/dev/null
-          node --env-file=.env.production.local scripts/refresh-the-rilog.mjs
           printf '%s\n' 'The Rilog production HTML was refreshed and verified from the current backend data.' >> "$GITHUB_STEP_SUMMARY"
