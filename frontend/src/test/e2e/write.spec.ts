@@ -956,7 +956,6 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(search).toHaveValue('');
 		await search.fill('SCRIPT');
 		await expect(page.getByRole('option', { name: 'Plain Text' })).toHaveCount(0);
-		await page.screenshot({ path: '/private/tmp/rilog-963-search.png' });
 		await search.fill('TypeScript');
 		await search.press('ArrowDown');
 		await page.keyboard.press('Enter');
