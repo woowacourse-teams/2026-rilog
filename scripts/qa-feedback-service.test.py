@@ -52,6 +52,7 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(self.reconcile(queue)['decision'], 'queued')
         self.assertEqual(self.reconcile(queue)['decision'], 'already_queued')
         queue.assert_called_once()
+        self.assertEqual(queue.call_args.args[-1], ['comment:7'])
         self.assertEqual(self.notion.state['targets'][0]['processed'], {})
 
     def test_completed_feedback_silent_but_edit_resumes(self):
@@ -149,19 +150,44 @@ class DailyEntryTests(unittest.TestCase):
             setup.assert_called_once()
             self.assertEqual(setup.call_args.args[0].repo, 'team/repo')
 
-    def test_daily_scan_connects_once_and_returns_without_watch_loop(self):
+    def test_daily_scan_runs_once_without_listener(self):
         with patch.object(service, 'config_load', return_value=CONFIG), \
-             patch.object(service, 'app_pid', return_value=42), \
              patch.object(service, 'Notion'), patch.object(service, 'scan', return_value=True) as scan, \
-             patch('sys.argv', ['service', 'scan', '--config', '/tmp/personal.json', '--connect']):
+             patch('sys.argv', ['service', 'scan', '--config', '/tmp/personal.json']):
             service.main()
             scan.assert_called_once()
-            self.assertEqual(scan.call_args.kwargs['pid'], 42)
+            self.assertFalse(scan.call_args.kwargs['dry_run'])
 
-    def test_helper_process_does_not_trigger_app_detection(self):
-        rows = '42 /Applications/App.app/Contents/MacOS/App Helper\n'
-        with patch.object(service.subprocess, 'check_output', return_value=rows):
-            self.assertIsNone(service.app_pid({'app_executable': '/Applications/App.app/Contents/MacOS/App'}))
+    def test_ci_rollup_does_not_expose_details(self):
+        info = {'headRefOid': 'abc', 'statusCheckRollup': [
+            {'conclusion': 'SUCCESS', 'detailsUrl': 'private'},
+            {'conclusion': '', 'status': 'IN_PROGRESS'},
+            {'state': 'FAILURE'},
+        ]}
+        with patch.object(service.subprocess, 'check_output', return_value=json.dumps(info)):
+            self.assertEqual(service.ci_summary(CONFIG, 1), {
+                'head': 'abc', 'checks': {'SUCCESS': 1, 'IN_PROGRESS': 1, 'FAILURE': 1}})
+
+    def test_empty_pr_link_dry_run_does_not_write(self):
+        page = {'id': PAGE, 'properties': {'PR': {'type': 'url', 'url': None}}}
+        url = 'https://github.com/team/repo/pull/1'
+        notion = Mock()
+        with patch.object(feedback, 'gh', return_value={'html_url': url, 'user': {'login': 'alice'}}):
+            service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}], True)
+        notion.request.assert_not_called()
+
+    def test_pr_link_skips_nonempty_ambiguous_and_wrong_author(self):
+        page = {'id': PAGE, 'properties': {'PR': {'type': 'url', 'url': 'existing'}}}
+        notion = Mock()
+        with patch.object(feedback, 'gh') as gh:
+            service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}], False)
+            page['properties']['PR']['url'] = None
+            service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}, {'pr': 2}], False)
+            gh.assert_not_called()
+            gh.return_value = {'html_url': 'https://github.com/team/repo/pull/1', 'user': {'login': 'other'}}
+            with self.assertRaises(ValueError):
+                service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}], False)
+        notion.request.assert_not_called()
 
 
 if __name__ == '__main__':

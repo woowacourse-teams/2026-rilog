@@ -79,7 +79,7 @@ def queue_feedback(thread, pr, page, event_ids, config_path=None):
         '읽은 지침 경로·해시를 Notion 실행 기록에 갱신하세요. '
         '파일이나 해시를 확인할 수 없으면 추측으로 수정하지 말고 보고하세요. '
         f'PR: {pr}; Notion QA: {page}; 이벤트 ID: {", ".join(event_ids)}. '
-        '현재 PR 상태와 Notion의 처리한 댓글·리뷰 ID 및 수정 시각을 확인해 '
+        '현재 PR 상태와 Notion의 처리 기록을 확인하세요. 일일 스캔이 comment:/review:/review_comment: ID를 주면 그 항목과 해당 코드 diff만 우선 읽고, state: 이벤트만 있으면 코드 diff를 읽지 말고 상태만 반영하세요. '
         '이미 처리한 내용과 봇·테스트 댓글을 중복 반영하지 마세요. '
         '일반 댓글·제출 리뷰·줄별 댓글을 읽고 새 사람 피드백만 범위에 맞게 반영하고 '
         '검증 후 공통 지침에 따라 필요한 경우에만 AI 재리뷰하고 PR과 기존 Notion 실행 기록을 갱신하세요. '
@@ -88,7 +88,7 @@ def queue_feedback(thread, pr, page, event_ids, config_path=None):
         '새 제품 결정·미확정 파트 간 계약은 이 대화에서 질문하고, 확정 범위의 FE·BE 동시 수정은 이슈·PR 분리 규칙을 따르세요. '
         '머지·닫힘 상태도 기록하고, 머지·배포는 하지 마세요. '
         '다른 대화에 진행 보고를 보내지 마세요. '
-        '모델이 gh listen이나 wait를 반복하지 마세요. 외부 수신 프로세스가 대기합니다. '
+        '모델이 gh listen이나 wait를 반복하지 마세요. 정기 비교는 별도 일일 스크립트가 담당합니다. '
         f'자동화가 PR 댓글을 작성해야 한다면 본문 첫 줄에 {AGENT_MARKER} 표식을 붙이세요.'
     )
     if config_path:

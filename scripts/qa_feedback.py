@@ -230,7 +230,7 @@ def reconcile(config, notion, page, number, enqueue, dry_run=False):
         state_write(notion, page, block, state)
         try:
             enqueue(target['thread'], f'https://github.com/{config["repo"]}/pull/{number}',
-                    page, ['snapshot:' + fingerprint])
+                    page, [i['key'] for i in items] + (['state:' + current['state']] if changed_state else []))
         except Exception:
             target['delivery']['status'] = 'failed'
             state_write(notion, page, block, state)

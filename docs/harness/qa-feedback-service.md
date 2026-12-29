@@ -5,12 +5,12 @@
 | 파일 | 실행 시점·역할 |
 | --- | --- |
 | `scripts/qa-feedback-service.py` | 등록 또는 일일 실행에서 호출하는 명령 진입점 |
-| `scripts/qa-feedback-listener.py` | PR별 연결 후 이벤트를 기다리는 프로세스 |
+| `scripts/qa-feedback-listener.py` | 수동 이벤트 구독 및 기존 대화 전달을 위한 도구(정기 실행에서는 전달 함수만 사용) |
 | `scripts/qa_feedback.py` | 두 실행 경로가 공유하는 API·상태 비교 모듈 |
 
 ## 최초 개인 등록
 
-Python 3.11 이상, 로그인된 `gh`·`codex` CLI와 Notion QA 데이터 소스 읽기·쓰기 권한이 필요하다. 일일 실행 환경의 PATH와 Python 절대 경로를 확인한다. 현재 앱 PID 확인과 수신 연결은 macOS용이며, 다른 운영체제·에이전트는 기존 대화 재개 수단을 별도 검증한다.
+Python 3.11 이상, 로그인된 `gh`·`codex` CLI와 Notion QA 데이터 소스 읽기·쓰기 권한이 필요하다. 일일 실행 환경의 PATH와 Python 절대 경로를 확인한다. 기존 대화 전달 수단은 다른 운영체제·에이전트에서 별도로 검증한다.
 
 인증은 기존 Notion MCP 설정의 `env.NOTION_TOKEN` 또는 `NOTION_TOKEN` 환경 변수에서 프로세스 안으로 읽는다. 토큰을 프롬프트·명령 인자·로그·저장소에 넣지 않는다. 개인 로컬 파일에는 저장소·사용자·인증 참조·앱 경로 등 설정과 로그만 두고, QA 상태와 처리 이력은 아래 Notion 기록을 사용한다.
 
@@ -31,12 +31,12 @@ Python 3.11 이상, 로그인된 `gh`·`codex` CLI와 Notion QA 데이터 소스
 ## 일일 실행
 
 ```sh
-<Python 경로> scripts/qa-feedback-service.py scan --config <개인 설정 경로> --connect
+<Python 경로> scripts/qa-feedback-service.py scan --config <개인 설정 경로>
 ```
 
-`scan`은 Notion의 본인 소유 리뷰 대기 QA를 조회하고 현재 GitHub 피드백·PR 상태와 비교한다. `--connect`는 현재 앱 PID에 연결된 PR별 수신 프로세스도 복구한다. 변경이 없으면 `unchanged`, 동일 항목을 이미 전달했으면 `already_queued`, 새 전달은 `queued`를 출력하고 종료한다. 하위 QA 완료나 다음 이벤트를 기다리지 않는다.
+`scan`은 Notion의 본인 소유 리뷰 대기 QA를 조회하고 현재 GitHub 피드백·PR 상태와 비교한다. CI 최신 head·검사 상태는 코드로 조회해 요약에만 남긴다. 검증된 단일 PR의 빈 Notion URL 속성만 보완하며 기존 값과 복수 PR은 건드리지 않는다. 새 피드백이나 PR 상태 변경만 해당 대화에 전달한다. 앱 시작이나 복귀에 별도 대기 프로세스를 띄우지 않는다. 변경이 없으면 `unchanged`, 동일 항목을 이미 전달했으면 `already_queued`, 새 전달은 `queued`를 출력하고 종료한다. 하위 QA 완료나 다음 이벤트를 기다리지 않는다.
 
-채팅 재개·Notion 수정·수신 연결 없이 비교 결과만 확인하려면 `--dry-run`을 사용한다.
+채팅 재개·Notion 수정·PR 링크 수정 없이 비교 결과만 확인하려면 `--dry-run`을 사용한다.
 
 ```sh
 <Python 경로> scripts/qa-feedback-service.py scan --config <개인 설정 경로> --dry-run
@@ -44,25 +44,14 @@ Python 3.11 이상, 로그인된 `gh`·`codex` CLI와 Notion QA 데이터 소스
 
 미등록 QA·중복 JSON 블록·API 조회 실패는 피드백 없음과 구분해 보고한다. 성공으로 가정하지 말고 실패 원인을 확인한 후 다시 실행한다.
 
-## PR 생성과 수신 연결
+## PR 생성과 피드백 대상 등록
 
-검증된 QA 페이지·PR 번호·기존 대화 ID를 등록한다. 같은 PR의 대화 ID가 기존 기록과 다르면 조용히 교체하지 않고 실패한다.
+검증된 QA 페이지·PR 번호·기존 대화 ID를 등록한다. 같은 PR의 대화 ID가 기존 기록과 다르면 조용히 교체하지 않고 실패한다. 등록 직후에는 별도 프로세스를 띄우지 않는다.
 
 ```sh
 <Python 경로> scripts/qa-feedback-service.py register --config <개인 설정 경로> \
   --page <QA페이지ID> --pr <PR번호> --thread <기존QA대화ID>
 ```
-
-새 PR의 수신은 아래 명령을 표준 입력이 닫힌 별도 세션의 백그라운드 프로세스로 실행한다. 표준 출력·오류는 개인 로그 경로로 보낸다.
-
-```sh
-<Python 경로> scripts/qa-feedback-listener.py \
-  --config <개인 설정 경로> \
-  --pr <PR URL> --thread <기존QA대화ID> --qa-page <QA페이지ID> \
-  --owner <본인 GitHub 사용자명> --app-pid <앱 주 프로세스 ID>
-```
-
-수신 프로그램은 `gh event listen --follow`로 댓글 생성·리뷰 제출·PR 상태 변경을 받고 `codex queue --thread <기존QA대화ID>`로 연결한다. 모델이 도구 대기를 반복하지 않는다. PR별 잠금으로 중복 프로세스를 막고 연결 후 스냅샷을 비교한다. 연결이 끊기면 CLI 구독만 재연결하며 앱 종료·PR 닫힘·사용자 중지 시 종료한다. `scan --connect`와 직접 실행 모두 실제 프로세스 생존과 PR 로그의 구독 성공을 확인한다.
 
 ## 피드백 처리 기록
 

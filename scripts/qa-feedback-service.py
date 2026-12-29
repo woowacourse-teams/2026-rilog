@@ -18,43 +18,68 @@ listener = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(listener)
 
 
-def app_pid(config):
-    rows = subprocess.check_output(['ps', '-axo', 'pid=,comm='], text=True, timeout=10)
-    matches = [int(line.strip().split(None, 1)[0]) for line in rows.splitlines()
-               if len(line.strip().split(None, 1)) == 2
-               and line.strip().split(None, 1)[1] == config['app_executable']]
-    if len(matches) > 1:
-        raise ValueError('Multiple app processes; refusing to choose a target')
-    return matches[0] if matches else None
+def fill_missing_pr_link(config, notion, page, targets, dry_run):
+    """Only repair an empty URL for a verified single-PR mapping."""
+    prop = page['properties'].get('PR', {})
+    if prop.get('type') != 'url' or prop.get('url') is not None or len(targets) != 1:
+        return
+    number = targets[0]['pr']
+    prefix = f'https://github.com/{config["repo"]}/pull/'
+    url = prefix + str(number)
+    from qa_feedback import gh
+    pull = gh(f'repos/{config["repo"]}/pulls/{number}')
+    if pull.get('html_url') != url or pull.get('user', {}).get('login', '').lower() != config['owner'].lower():
+        raise ValueError('PR does not match the registered author and repository')
+    if not dry_run:
+        path = f'/pages/{page["id"]}'
+        latest = notion.request('GET', path)['properties'].get('PR', {})
+        if latest.get('type') != 'url' or latest.get('url') is not None:
+            return
+        notion.request('PATCH', path, {'properties': {'PR': {'url': url}}})
+        if notion.request('GET', path)['properties']['PR'].get('url') != url:
+            raise ValueError('PR link could not be verified after writing')
+    print(json.dumps({'decision': 'would_fill_pr_link' if dry_run else 'filled_pr_link', 'pr': number}), flush=True)
 
 
-def scan(config, config_path, notion, pid=None, dry_run=False):
+def ci_summary(config, number):
+    """Read the check rollup for the current head; never start a model for it."""
+    raw = subprocess.check_output([
+        'gh', 'pr', 'view', str(number), '--repo', config['repo'],
+        '--json', 'headRefOid,statusCheckRollup',
+    ], text=True, timeout=60)
+    info = json.loads(raw)
+    counts = {}
+    for check in info['statusCheckRollup'] or []:
+        state = check.get('conclusion') or check.get('state') or check.get('status') or 'UNKNOWN'
+        counts[state] = counts.get(state, 0) + 1
+    return {'head': info['headRefOid'], 'checks': counts}
+
+
+def scan(config, config_path, notion, dry_run=False):
     failed = False
     enqueue = lambda thread, pr, page, ids: listener.queue_feedback(
         thread, pr, page, ids, config_path=str(config_path))
     for page in notion.pages(config):
         try:
             _, state = state_read(notion, page['id'])
-            if not state['targets']:
-                # No guessed thread or silent baseline. Registration performs migration.
+            targets = state['targets']
+            if not targets:
                 print(f'Unregistered feedback state: {page["id"]}', flush=True)
                 failed = True
-            for target in state['targets']:
-                if target.get('owner', '').lower() != config['owner'].lower():
-                    continue
+                continue
+            eligible = [t for t in targets if t.get('owner', '').lower() == config['owner'].lower()]
+            for target in eligible:
                 target_validate(config, target)
-                if pid and not dry_run:
-                    log = Path(config['log_dir']) / f'pr-{target["pr"]}.log'
-                    with log.open('a') as output:
-                        child = subprocess.Popen([
-                            sys.executable, str(ROOT / 'scripts/qa-feedback-listener.py'),
-                            '--pr', f'https://github.com/{config["repo"]}/pull/{target["pr"]}',
-                            '--thread', target['thread'], '--qa-page', page['id'],
-                            '--owner', config['owner'], '--app-pid', str(pid),
-                            '--config', str(config_path),
-                        ], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output,
-                           stderr=subprocess.STDOUT, start_new_session=True)
-                result = reconcile(config, notion, page['id'], target['pr'], enqueue, dry_run)
+            if len(eligible) == len(targets):
+                fill_missing_pr_link(config, notion, page, eligible, dry_run)
+            for target in eligible:
+                number = target['pr']
+                result = reconcile(config, notion, page['id'], number, enqueue, dry_run)
+                try:
+                    result['ci'] = ci_summary(config, number)
+                except (subprocess.SubprocessError, ValueError, KeyError, OSError):
+                    result['ci'] = {'error': 'unavailable'}
+                    failed = True
                 print(json.dumps(result, ensure_ascii=False), flush=True)
         except Exception as error:
             failed = True
@@ -109,7 +134,6 @@ def main():
             sub.add_argument('--thread', required=True)
         if name == 'scan':
             sub.add_argument('--dry-run', action='store_true')
-            sub.add_argument('--connect', action='store_true', help='Restore PR listeners for the current app session')
         if name == 'checkpoint':
             sub.add_argument('--item', action='append', default=[], metavar='KEY=VERSION')
             sub.add_argument('--result', required=True, choices=['applied', 'no_change', 'test', 'declined'])
@@ -123,10 +147,7 @@ def main():
     config = config_load(args.config)
     notion = Notion(config)
     if args.command == 'scan':
-        pid = app_pid(config) if args.connect and not args.dry_run else None
-        if args.connect and not args.dry_run and pid is None:
-            raise RuntimeError('App is not running; cannot restore PR listeners')
-        if not scan(config, args.config, notion, pid=pid, dry_run=args.dry_run):
+        if not scan(config, args.config, notion, dry_run=args.dry_run):
             raise RuntimeError('Some QA checks failed; see the log; not equivalent to no feedback')
     elif args.command == 'register':
         register(config, notion, args.page, args.pr, args.thread)
