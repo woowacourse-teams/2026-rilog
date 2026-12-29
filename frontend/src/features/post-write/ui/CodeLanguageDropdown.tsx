@@ -124,9 +124,11 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 							if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 								event.preventDefault();
 								focusOption(event.key === 'ArrowDown' ? 0 : filteredOptions.length - 1);
-							} else if (event.key === 'Enter' && filteredOptions[0]) {
+							} else if (event.key === 'Enter') {
 								event.preventDefault();
-								selectLanguage(filteredOptions[0].value);
+								if (query.trim() && filteredOptions[0]) {
+									selectLanguage(filteredOptions[0].value);
+								}
 							}
 						}}
 					/>
