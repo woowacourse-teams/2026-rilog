@@ -931,6 +931,148 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await page.mouse.up();
 	});
 
+	test('코드 언어 목록을 위로 이동해도 포커스된 항목이 검색창에 가려지지 않는다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/코드');
+		await page.keyboard.press('Enter');
+		const codeBlock = page.locator('.post-write-blocknote [data-content-type="codeBlock"]').first();
+		await codeBlock.getByRole('button', { name: '코드 언어: Plain Text' }).click();
+
+		const search = codeBlock.getByRole('textbox', { name: '코드 언어 검색' });
+		const list = codeBlock.getByRole('listbox', { name: '코드 언어' });
+		const options = list.getByRole('option');
+		const count = await options.count();
+		expect(count).toBeGreaterThan(12);
+		await search.press('ArrowUp');
+		await expect(options.last()).toBeFocused();
+
+		for (let index = count - 2; index >= 0; index--) {
+			await page.keyboard.press('ArrowUp');
+			const option = options.nth(index);
+			await expect(option).toBeFocused();
+			const row = await option.boundingBox();
+			const input = await search.boundingBox();
+			expect(row).not.toBeNull();
+			expect(input).not.toBeNull();
+			expect(row!.y, await option.innerText()).toBeGreaterThanOrEqual(input!.y + input!.height - 1);
+			// The scrolling list clips any part of an outline drawn outside the option.
+			const { outlineStyle, outlineWidth, outlineOffset } = await option.evaluate((element) => {
+				const style = getComputedStyle(element);
+				return {
+					outlineStyle: style.outlineStyle,
+					outlineWidth: Number.parseFloat(style.outlineWidth),
+					outlineOffset: Number.parseFloat(style.outlineOffset),
+				};
+			});
+			expect(outlineStyle).toBe('solid');
+			expect(outlineWidth).toBeGreaterThan(0);
+			expect(outlineWidth + outlineOffset).toBeLessThanOrEqual(0);
+		}
+	});
+
+	test('코드 언어 목록에서 방향키를 연속으로 눌러도 스크롤 위치가 튀지 않는다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/코드');
+		await page.keyboard.press('Enter');
+		const codeBlock = page.locator('.post-write-blocknote [data-content-type="codeBlock"]').first();
+		await codeBlock.getByRole('button', { name: '코드 언어: Plain Text' }).click();
+
+		const search = codeBlock.getByRole('textbox', { name: '코드 언어 검색' });
+		const list = codeBlock.getByRole('listbox', { name: '코드 언어' });
+		const options = list.getByRole('option');
+		const last = (await options.count()) - 1;
+		expect(last).toBeGreaterThan(12);
+		await search.press('ArrowDown');
+		await expect(options.first()).toBeFocused();
+		const startingPageScroll = await page.evaluate(() => window.scrollY);
+		const rowHeight = await options.first().evaluate((element) => element.getBoundingClientRect().height);
+
+		for (const [key, step, start, end] of [
+			['ArrowDown', 1, 0, last],
+			['ArrowUp', -1, last, 0],
+		] as const) {
+			let previous = await list.evaluate((element) => element.scrollTop);
+			try {
+				for (let i = start; i !== end; i += step) {
+					await page.keyboard.down(key);
+					const current = await list.evaluate((element) => element.scrollTop);
+					const distance = (current - previous) * step;
+					expect(distance).toBeGreaterThanOrEqual(0);
+					expect(distance).toBeLessThanOrEqual(Math.ceil(rowHeight));
+					previous = current;
+				}
+				await expect(options.nth(end)).toBeFocused();
+				await page.keyboard.down(key);
+				await expect(options.nth(end)).toBeFocused();
+				expect(await list.evaluate((element) => element.scrollTop)).toBe(previous);
+			} finally {
+				await page.keyboard.up(key);
+			}
+			expect(await page.evaluate(() => window.scrollY)).toBe(startingPageScroll);
+		}
+	});
+
+	test('코드 언어 목록을 키보드로 탐색하면 앞뒤 옵션 한 줄이 보이고 Tab으로 나갈 수 있다', async ({ page }) => {
+		await page.goto('/write');
+		await page.getByRole('textbox', { name: '게시글 내용' }).click();
+		await page.keyboard.type('/코드');
+		await page.keyboard.press('Enter');
+		const codeBlock = page.locator('.post-write-blocknote [data-content-type="codeBlock"]').first();
+		await codeBlock.getByRole('button', { name: '코드 언어: Plain Text' }).click();
+
+		const search = codeBlock.getByRole('textbox', { name: '코드 언어 검색' });
+		const list = codeBlock.getByRole('listbox', { name: '코드 언어' });
+		const options = list.getByRole('option');
+		const last = (await options.count()) - 1;
+		await search.press('Tab');
+		await expect(options.first()).toBeFocused();
+
+		for (const [key, step, start, end] of [
+			['Tab', 1, 0, last],
+			['Shift+Tab', -1, last, 0],
+			['ArrowDown', 1, 0, last],
+			['ArrowUp', -1, last, 0],
+		] as const) {
+			let previous = await list.evaluate((element) => element.scrollTop);
+			for (let index = start + step; index !== end + step; index += step) {
+				await page.keyboard.press(key);
+				const option = options.nth(index);
+				await expect(option).toBeFocused();
+				const { current, height, topInset, bottomInset } = await list.evaluate((element) => {
+					const focused = element.ownerDocument.activeElement;
+					if (!focused) throw new Error('Missing focused option');
+					const row = focused.getBoundingClientRect();
+					const precedingRow = focused.previousElementSibling?.getBoundingClientRect();
+					const followingRow = focused.nextElementSibling?.getBoundingClientRect();
+					const viewport = element.getBoundingClientRect();
+					return {
+						current: element.scrollTop,
+						height: row.height,
+						topInset: (precedingRow ?? row).top - viewport.top,
+						bottomInset: viewport.bottom - (followingRow ?? row).bottom,
+					};
+				});
+				const distance = (current - previous) * step;
+				expect(distance).toBeGreaterThanOrEqual(0);
+				expect(distance).toBeLessThanOrEqual(Math.ceil(height));
+				expect(topInset).toBeGreaterThanOrEqual(-1);
+				expect(bottomInset).toBeGreaterThanOrEqual(-1);
+				if (index === 0) expect(topInset).toBeLessThanOrEqual(1);
+				if (index === last) expect(bottomInset).toBeLessThanOrEqual(1);
+				previous = current;
+			}
+		}
+
+		await page.keyboard.press('Shift+Tab');
+		await expect(search).toBeFocused();
+		await search.press('ArrowUp');
+		await expect(options.last()).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(options.last()).not.toBeFocused();
+	});
+
 	test('코드블록은 최근 언어를 새 글에서도 사용하고 Enter로 줄을 바꾼다', async ({ page }) => {
 		await page.goto('/write');
 		const editor = page.getByRole('textbox', { name: '게시글 내용' });
@@ -946,8 +1088,21 @@ test.describe('글 작성 브라우저 흐름', () => {
 		await expect(firstCodeBlock.locator('pre code')).toContainText('const answer = 42;\nanswer;');
 
 		await firstCodeBlock.getByRole('button', { name: '코드 언어: Plain Text' }).click();
-		await page.getByRole('option', { name: 'TypeScript' }).click();
+		const search = page.getByRole('textbox', { name: '코드 언어 검색' });
+		await expect(search).toBeFocused();
+		await search.fill('no-language-matches');
+		await expect(firstCodeBlock.getByRole('status')).toHaveText('검색 결과가 없습니다.');
+		await search.press('Escape');
+		await expect(firstCodeBlock.getByRole('button', { name: '코드 언어: Plain Text' })).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(search).toHaveValue('');
+		await search.fill('SCRIPT');
+		await expect(page.getByRole('option', { name: 'Plain Text' })).toHaveCount(0);
+		await search.fill('TypeScript');
+		await search.press('ArrowDown');
+		await page.keyboard.press('Enter');
 		await expect(firstCodeBlock).toHaveAttribute('data-language', 'typescript');
+		await expect(firstCodeBlock.locator('pre code')).toContainText('const answer = 42;\nanswer;');
 		expect(await page.evaluate(() => localStorage.getItem('rilog:recent-code-language'))).toBe('typescript');
 
 		await page.close();
@@ -1071,6 +1226,7 @@ test.describe('글 작성 브라우저 흐름', () => {
 		const code = block.locator('pre code');
 		await page.keyboard.type('const first = 1;');
 		await block.getByRole('button', { name: '코드 언어: Plain Text' }).click();
+		await page.getByRole('textbox', { name: '코드 언어 검색' }).fill('JAVAscript');
 		await page.getByRole('option', { name: 'JavaScript' }).click();
 		await expect(block).toHaveAttribute('data-language', 'javascript');
 		await page.keyboard.press('Enter');
