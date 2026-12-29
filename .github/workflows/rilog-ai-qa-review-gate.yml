@@ -1,0 +1,43 @@
+name: Rilog AI QA Review Gate
+
+on:
+  pull_request_target:
+    branches: [develop, production]
+    types: [opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review, converted_to_draft, review_requested, review_request_removed]
+  workflow_run:
+    workflows: [Rilog AI QA Review Events]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number to re-evaluate
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: ai-qa-review-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  approval-policy:
+    # Deliberately differs from the commit status context "AI QA Review".
+    name: Evaluate AI QA approvals
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Never check out a PR head/merge commit in a write-permission workflow.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { run } = require('./.github/scripts/ai-qa-review-gate.cjs');
+            await run({ github, context, core });
