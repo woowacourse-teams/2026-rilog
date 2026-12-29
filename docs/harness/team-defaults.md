@@ -62,6 +62,15 @@
 - 이슈는 `.github/ISSUE_TEMPLATE/`의 `feature`, `refactor`, `fix`, `docs`, `chore`, `hotfix` 양식 중 작업 성격에 맞는 것을 사용한다.
 - 빈 이슈 생성은 허용하지 않는다.
 
+### 이슈 제목으로 브랜치 생성
+
+- 형식은 `<파트: fe|be|common>/<헤더: feature|fix|...>/#<이슈번호>-<이슈타이틀>`이다. 이슈 생성 후 GitHub에 저장된 번호와 제목을 조회해 사용한다.
+- 제목 맨 앞의 `[fix]`, `[Feature]` 등 허용된 타입 접두사 하나만 대소문자 구분 없이 제외한다. 나머지 제목의 단어·조사·순서를 생략하거나 바꾸지 않는다.
+- 앞뒤 공백을 제거하고 연속 공백은 하이픈 하나로 바꾼다. Git ref에서 허용하지 않는 문자·패턴만 필요한 부분을 하이픈으로 치환하고 `git check-ref-format --branch`로 확인한다. 가독성을 이유로 제목을 요약하지 않는다.
+- #964 `프로필 설정의 저장된 이미지 패딩 제거` → `fe/fix/#964-프로필-설정의-저장된-이미지-패딩-제거`
+- #967 `[fix] 이미지 삭제 버튼의 고정 헤더 겹침 방지` → `fe/fix/#967-이미지-삭제-버튼의-고정-헤더-겹침-방지`
+- 기존 작업 브랜치는 유지한다. 생성 이후 이슈 제목이 변경돼도 사용 중인 브랜치를 임의로 변경하지 않는다.
+
 ## 프론트엔드 기본값
 
 - pnpm과 scaffold 시점의 Active LTS Node.js를 정확한 버전으로 고정한다.
@@ -74,6 +83,8 @@
 ## CI 현황과 품질 게이트
 
 frontend는 `develop`·`production` 대상 PR과 수동 실행에서 품질 workflow를 실행하고, 기존 `production` build·배포 workflow를 별도로 유지한다. `Frontend Quality`는 두 대상 브랜치에서 실행하지만 병합 필수 조건은 아니다. 구체적인 명령과 artifact는 [품질 게이트](quality-gates.md)를 따른다. backend에는 별도 workflow가 있다.
+
+AI QA의 작업·사람 리뷰 규칙은 [공통 실행 지침](qa-agent-workflow.md), Actions 구현과 필수 검사 활성화는 [AI QA 승인 게이트](ai-qa-review-gate.md)를 따른다.
 
 - 로컬과 CI는 같은 검증 명령을 사용한다.
 - 반복 실행에서 안정적인 검사부터 필수 검사로 지정한다.
