@@ -1,7 +1,9 @@
 import copy
 import importlib.util
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, local
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -69,6 +71,58 @@ class CheckpointTests(unittest.TestCase):
                 feedback.checkpoint(CONFIG, self.notion, PAGE, 1, {'comment:7': version},
                                     result, None, 'Must not be marked completed')
         self.assertEqual(before, self.notion.state)
+
+    def test_checkpoints_for_two_prs_on_the_same_page_preserve_both_results(self):
+        notion = self.notion
+        feedback.register(CONFIG, notion, PAGE, 2, THREAD)
+        first_has_read = Event()
+        second_tried_lock = Event()
+        release_first = Event()
+        worker = local()
+        real_flock = feedback.fcntl.flock
+        second_was_blocked = []
+
+        def observe_lock(lock, operation):
+            if worker.number == 2:
+                try:
+                    real_flock(lock, operation | feedback.fcntl.LOCK_NB)
+                except BlockingIOError:
+                    second_was_blocked.append(True)
+                else:
+                    second_was_blocked.append(False)
+                finally:
+                    second_tried_lock.set()
+            return real_flock(lock, operation)
+
+        def snapshot(_config, number):
+            if number == 1:
+                first_has_read.set()
+                if not release_first.wait(5):
+                    raise TimeoutError('First checkpoint was not released')
+            return self.current
+
+        def save(number, page):
+            worker.number = number
+            feedback.checkpoint(CONFIG, notion, page, number, {'comment:7': 'v1'},
+                                'applied', f'commit-{number}', 'Fixed')
+
+        with patch.object(feedback, 'snapshot', side_effect=snapshot), \
+             patch.object(feedback.fcntl, 'flock', side_effect=observe_lock), \
+             ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(save, 1, PAGE)
+            try:
+                self.assertTrue(first_has_read.wait(5))
+                second = pool.submit(save, 2, PAGE.replace('-', ''))
+                self.assertTrue(second_tried_lock.wait(5))
+                self.assertEqual(second_was_blocked, [True])
+            finally:
+                release_first.set()
+            first.result(timeout=5)
+            second.result(timeout=5)
+        self.assertEqual(
+            {t['pr']: t['processed']['comment:7']['commit'] for t in notion.state['targets']},
+            {1: 'commit-1', 2: 'commit-2'},
+        )
 
     def test_queue_failure_is_retryable_and_never_completed(self):
         with self.assertRaises(RuntimeError):

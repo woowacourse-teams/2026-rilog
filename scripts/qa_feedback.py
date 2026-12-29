@@ -134,8 +134,9 @@ def state_write(notion, page, block, state):
 
 
 @contextmanager
-def target_lock(config, number):
-    name = f'rilog-qa-state-{config["repo"].replace("/", "-")}-{number}.lock'
+def page_lock(page):
+    # All PR targets on a page share one read/modify/write block.
+    name = f'rilog-qa-state-page-{UUID(page).hex}.lock'
     with (Path(tempfile.gettempdir()) / name).open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
@@ -204,7 +205,7 @@ def target_validate(config, target):
 
 def reconcile(config, notion, page, number, enqueue, dry_run=False):
     """Reserve before enqueueing; delivery is never treated as completed work."""
-    with target_lock(config, number):
+    with page_lock(page):
         block, state = state_read(notion, page)
         target = next(t for t in state['targets'] if t['pr'] == number and t['repo'] == config['repo'])
         target_validate(config, target)
@@ -247,7 +248,7 @@ def reconcile(config, notion, page, number, enqueue, dry_run=False):
 def register(config, notion, page, number, thread):
     UUID(page)
     UUID(thread)
-    with target_lock(config, number):
+    with page_lock(page):
         block, state = state_read(notion, page)
         target = next((t for t in state['targets'] if t['pr'] == number and t['repo'] == config['repo']), None)
         if target:
@@ -262,7 +263,7 @@ def register(config, notion, page, number, thread):
 
 
 def checkpoint(config, notion, page, number, items, result, commit, reason, ack_state=None):
-    with target_lock(config, number):
+    with page_lock(page):
         block, state = state_read(notion, page)
         target = next(t for t in state['targets'] if t['pr'] == number and t['repo'] == config['repo'])
         target_validate(config, target)
