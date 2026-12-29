@@ -74,7 +74,7 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 	};
 	const focusOption = (index: number) => {
 		const option = optionRefs.current[index];
-		option?.focus();
+		option?.focus({ preventScroll: true });
 		option?.scrollIntoView?.({ block: 'nearest' });
 	};
 	return (
@@ -124,6 +124,9 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 							if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 								event.preventDefault();
 								focusOption(event.key === 'ArrowDown' ? 0 : filteredOptions.length - 1);
+							} else if (event.key === 'Tab' && !event.shiftKey && filteredOptions.length > 0) {
+								event.preventDefault();
+								focusOption(0);
 							} else if (event.key === 'Enter') {
 								event.preventDefault();
 								if (query.trim() && filteredOptions[0]) {
@@ -137,7 +140,7 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 							검색 결과가 없습니다.
 						</div>
 					)}
-					<div id={listboxId} role="listbox" aria-label="코드 언어">
+					<div id={listboxId} role="listbox" aria-label="코드 언어" tabIndex={-1}>
 						{filteredOptions.map(({ label, value }, index) => (
 							<button
 								type="button"
@@ -155,9 +158,13 @@ function CodeLanguageDropdown({ languageSelect, focusEditor }: CodeLanguageDropd
 										selectLanguage(value);
 									} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 										event.preventDefault();
-										focusOption(
-											(index + (event.key === 'ArrowDown' ? 1 : -1) + filteredOptions.length) % filteredOptions.length,
-										);
+										const nextIndex = index + (event.key === 'ArrowDown' ? 1 : -1);
+										if (nextIndex >= 0 && nextIndex < filteredOptions.length) focusOption(nextIndex);
+									} else if (event.key === 'Tab') {
+										const nextIndex = index + (event.shiftKey ? -1 : 1);
+										if (nextIndex < 0 || nextIndex >= filteredOptions.length) return;
+										event.preventDefault();
+										focusOption(nextIndex);
 									} else if (event.key === 'Home' || event.key === 'End') {
 										event.preventDefault();
 										focusOption(event.key === 'Home' ? 0 : filteredOptions.length - 1);
