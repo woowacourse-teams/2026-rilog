@@ -1,0 +1,168 @@
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import qa_feedback as feedback
+
+spec = importlib.util.spec_from_file_location('service', Path(__file__).with_name('qa-feedback-service.py'))
+service = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(service)
+
+CONFIG = {'repo': 'team/repo', 'owner': 'alice',
+          'notion_user_id': '11111111-1111-4111-8111-111111111111',
+          'data_source_id': '22222222-2222-4222-8222-222222222222'}
+THREAD = '33333333-3333-4333-8333-333333333333'
+PAGE = '44444444-4444-4444-8444-444444444444'
+
+
+class MemoryNotion:
+    def __init__(self):
+        self.state = {'schema': feedback.SCHEMA, 'targets': [{
+            'repo': 'team/repo', 'owner': 'alice', 'pr': 1, 'thread': THREAD,
+            'processed': {}, 'pr_state': 'open', 'delivery': None,
+        }]}
+
+    def children(self, _page):
+        return [{'id': PAGE, 'type': 'code', 'code': {'rich_text': [
+            {'plain_text': json.dumps(self.state)}]}}]
+
+    def request(self, method, path, body):
+        self.state = json.loads(''.join(t['text']['content'] for t in body['code']['rich_text']))
+
+
+class CheckpointTests(unittest.TestCase):
+    def setUp(self):
+        self.notion = MemoryNotion()
+        self.current = {'state': 'open', 'items': [{
+            'key': 'comment:7', 'version': 'v1', 'updated_at': 'today', 'url': 'https://github.com/t/r',
+        }]}
+        self.snapshot = patch.object(feedback, 'snapshot', return_value=self.current)
+        self.snapshot.start()
+        self.addCleanup(self.snapshot.stop)
+
+    def reconcile(self, enqueue=None, **kwargs):
+        return feedback.reconcile(CONFIG, self.notion, PAGE, 1, enqueue or Mock(), **kwargs)
+
+    def test_queue_once_without_marking_feedback_completed(self):
+        queue = Mock()
+        self.assertEqual(self.reconcile(queue)['decision'], 'queued')
+        self.assertEqual(self.reconcile(queue)['decision'], 'already_queued')
+        queue.assert_called_once()
+        self.assertEqual(self.notion.state['targets'][0]['processed'], {})
+
+    def test_completed_feedback_silent_but_edit_resumes(self):
+        feedback.checkpoint(CONFIG, self.notion, PAGE, 1, {'comment:7': 'v1'},
+                            'applied', 'abc123', 'Spacing corrected', 'open')
+        self.assertEqual(self.reconcile()['decision'], 'unchanged')
+        self.current['items'][0]['version'] = 'v2'
+        self.assertEqual(self.reconcile()['decision'], 'queued')
+
+    def test_checkpoint_rejects_concurrent_edits_and_pending_outcomes(self):
+        before = copy.deepcopy(self.notion.state)
+        for version, result in [('old', 'applied'), ('v1', 'pending')]:
+            with self.assertRaises(ValueError):
+                feedback.checkpoint(CONFIG, self.notion, PAGE, 1, {'comment:7': version},
+                                    result, None, 'Must not be marked completed')
+        self.assertEqual(before, self.notion.state)
+
+    def test_queue_failure_is_retryable_and_never_completed(self):
+        with self.assertRaises(RuntimeError):
+            self.reconcile(Mock(side_effect=RuntimeError('queue failed')))
+        self.assertEqual(self.notion.state['targets'][0]['delivery']['status'], 'failed')
+        self.assertEqual(self.reconcile()['decision'], 'queued')
+
+    def test_applied_requires_commit_and_terminal_outcomes_require_reason(self):
+        for commit, reason in [(None, 'Fixed'), ('abc123', '')]:
+            with self.assertRaises(ValueError):
+                feedback.checkpoint(CONFIG, self.notion, PAGE, 1, {'comment:7': 'v1'},
+                                    'applied', commit, reason)
+
+    def test_dry_run_does_not_write_or_enqueue(self):
+        before = copy.deepcopy(self.notion.state)
+        queue = Mock()
+        self.assertEqual(self.reconcile(queue, dry_run=True)['decision'], 'would_queue')
+        self.assertEqual(before, self.notion.state)
+        queue.assert_not_called()
+
+    def test_merge_detected_without_new_comments(self):
+        self.current.update(state='merged', items=[])
+        self.assertEqual(self.reconcile()['decision'], 'queued')
+
+    def test_queued_but_uncompleted_feedback_retried_after_stale_window(self):
+        self.reconcile()
+        self.notion.state['targets'][0]['delivery']['at'] = '2000-01-01T00:00:00+00:00'
+        self.assertEqual(self.reconcile()['decision'], 'queued')
+
+
+class SnapshotTests(unittest.TestCase):
+    def test_review_edit_detected_even_without_updated_at(self):
+        data = {'id': 1, 'html_url': 'https://github.com/t/r', 'body': 'original',
+                'submitted_at': 'yesterday', 'state': 'COMMENTED',
+                'user': {'type': 'User', 'login': 'alice'}}
+        first = feedback.feedback_item('review', data, 'alice')
+        data['body'] = 'edited'
+        self.assertNotEqual(first['version'], feedback.feedback_item('review', data, 'alice')['version'])
+
+    def test_bot_agent_marker_and_pending_reviews_not_forwarded(self):
+        data = {'id': 1, 'html_url': 'https://github.com/t/r', 'body': 'Review',
+                'state': 'PENDING', 'user': {'type': 'User', 'login': 'alice'}}
+        self.assertIsNone(feedback.feedback_item('review', data, 'alice'))
+        data.update(state='COMMENTED', body=feedback.MARKER + '\nDone')
+        self.assertIsNone(feedback.feedback_item('comment', data, 'alice'))
+        data.update(body='Review', user={'type': 'Bot', 'login': 'robot'})
+        self.assertIsNone(feedback.feedback_item('comment', data, 'alice'))
+
+    def test_all_pages_of_feedback_are_used(self):
+        with patch.object(feedback.subprocess, 'check_output', return_value='[[{"id":1}],[{"id":2}]]') as run:
+            self.assertEqual([r['id'] for r in feedback.gh('repos/t/r/issues/1/comments', True)], [1, 2])
+            self.assertIn('--paginate', run.call_args[0][0])
+
+    def test_notion_query_filters_by_explicit_owner_before_creator(self):
+        notion = object.__new__(feedback.Notion)
+        notion.request = Mock(return_value={'results': [], 'has_more': False})
+        list(notion.pages(CONFIG))
+        filters = notion.request.call_args[0][2]['filter']['or']
+        self.assertEqual(filters[0]['and'][1]['property'], '담당자')
+        self.assertTrue(filters[1]['and'][1]['people']['is_empty'])
+        self.assertIn('people', filters[1]['and'][2])
+
+    def test_duplicate_machine_blocks_are_not_silently_chosen(self):
+        notion = MemoryNotion()
+        blocks = list(notion.children(PAGE)) * 2
+        notion.children = lambda _: blocks
+        with self.assertRaises(ValueError):
+            feedback.state_read(notion, PAGE)
+
+
+class DailyEntryTests(unittest.TestCase):
+    def test_setup_command_dispatches_to_registration_function(self):
+        argv = ['service', 'setup', '--repo', 'team/repo', '--owner', 'alice',
+                '--notion-user-id', CONFIG['notion_user_id'],
+                '--data-source-id', CONFIG['data_source_id'],
+                '--notion-mcp-server', 'notion', '--app-executable', '/Applications/App']
+        with patch.object(service, 'setup') as setup, patch('sys.argv', argv):
+            service.main()
+            setup.assert_called_once()
+            self.assertEqual(setup.call_args.args[0].repo, 'team/repo')
+
+    def test_daily_scan_connects_once_and_returns_without_watch_loop(self):
+        with patch.object(service, 'config_load', return_value=CONFIG), \
+             patch.object(service, 'app_pid', return_value=42), \
+             patch.object(service, 'Notion'), patch.object(service, 'scan', return_value=True) as scan, \
+             patch('sys.argv', ['service', 'scan', '--config', '/tmp/personal.json', '--connect']):
+            service.main()
+            scan.assert_called_once()
+            self.assertEqual(scan.call_args.kwargs['pid'], 42)
+
+    def test_helper_process_does_not_trigger_app_detection(self):
+        rows = '42 /Applications/App.app/Contents/MacOS/App Helper\n'
+        with patch.object(service.subprocess, 'check_output', return_value=rows):
+            self.assertIsNone(service.app_pid({'app_executable': '/Applications/App.app/Contents/MacOS/App'}))
+
+
+if __name__ == '__main__':
+    unittest.main()
