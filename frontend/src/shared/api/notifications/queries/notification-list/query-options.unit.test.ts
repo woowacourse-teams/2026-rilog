@@ -14,27 +14,29 @@ describe('notificationListQueryOptions', () => {
 		const client = createTestQueryClient();
 		let isRead = false;
 		const options = notificationListQueryOptions();
-		vi.spyOn(notificationsApi, 'readNotifications').mockImplementation(({ page }) => Promise.resolve({
-			status: 200,
-			message: 'OK',
-			data: {
-				notifications: [
-					{
-						notificationId: page + 1,
-						type: 'POST_INLINE_COMMENT',
-						read: isRead,
-						readAt: null,
-						createdAt: '2026-12-29T00:00:00Z',
-						sourceStatus: 'AVAILABLE',
-						content: null,
-					},
-				],
-				page,
-				size: 20,
-				numberOfElements: 1,
-				hasNext: page === 0,
-			},
-		})));
+		vi.spyOn(notificationsApi, 'readNotifications').mockImplementation(({ page }) =>
+			Promise.resolve({
+				status: 200,
+				message: 'OK',
+				data: {
+					notifications: [
+						{
+							notificationId: page + 1,
+							type: 'POST_INLINE_COMMENT',
+							read: isRead,
+							readAt: null,
+							createdAt: '2026-12-29T00:00:00Z',
+							sourceStatus: 'AVAILABLE',
+							content: null,
+						},
+					],
+					page,
+					size: 20,
+					numberOfElements: 1,
+					hasNext: page === 0,
+				},
+			}),
+		);
 		try {
 			const observer = new InfiniteQueryObserver(client, options);
 			const unsubscribe = observer.subscribe(() => undefined);
