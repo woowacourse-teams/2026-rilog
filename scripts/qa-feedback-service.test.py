@@ -226,14 +226,14 @@ class DailyEntryTests(unittest.TestCase):
         page = {'id': PAGE, 'properties': {'PR': {'type': 'url', 'url': None}}}
         url = 'https://github.com/team/repo/pull/1'
         notion = Mock()
-        with patch.object(feedback, 'gh', return_value={'html_url': url, 'user': {'login': 'alice'}}):
+        with patch.object(service, 'gh', return_value={'html_url': url, 'user': {'login': 'alice'}}):
             service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}], True)
         notion.request.assert_not_called()
 
     def test_pr_link_skips_nonempty_ambiguous_and_wrong_author(self):
         page = {'id': PAGE, 'properties': {'PR': {'type': 'url', 'url': 'existing'}}}
         notion = Mock()
-        with patch.object(feedback, 'gh') as gh:
+        with patch.object(service, 'gh') as gh:
             service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}], False)
             page['properties']['PR']['url'] = None
             service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}, {'pr': 2}], False)
@@ -242,6 +242,115 @@ class DailyEntryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service.fill_missing_pr_link(CONFIG, notion, page, [{'pr': 1}], False)
         notion.request.assert_not_called()
+
+
+class MergeScanTests(unittest.TestCase):
+    def scan_case(self, merged, *, related=(), dry_run=False, fail_save=False, verify_save=True,
+                  rerun=False, stale_query=False):
+        notion = Mock()
+        page = {'id': PAGE, 'properties': {
+            'PR': {'type': 'url', 'url': 'https://github.com/team/repo/pull/1'},
+            '상태': {'status': {'name': '리뷰 대기 중'}},
+            '담당자': {'people': [{'id': CONFIG['notion_user_id']}]},
+            '생성자': {'people': []},
+        }}
+        targets = [{'repo': CONFIG['repo'], 'owner': CONFIG['owner'], 'pr': n, 'thread': THREAD}
+                   for n in merged]
+        def review_pages(_config):
+            if stale_query or page['properties']['상태']['status']['name'] == '리뷰 대기 중':
+                yield copy.deepcopy(page)
+
+        notion.pages.side_effect = review_pages
+        notion.children.return_value = ([
+            {'id': PAGE, 'type': 'heading_3', 'heading_3': {'rich_text': [{'plain_text': '관련 PR'}]}},
+            *[{'type': 'bulleted_list_item', 'bulleted_list_item': {'rich_text': [
+                {'plain_text': f'PR #{n}', 'href': f'https://github.com/team/repo/pull/{n}'}
+            ]}} for n in related],
+            {'type': 'heading_3', 'heading_3': {'rich_text': [{'plain_text': '자동화 실행 기록'}]}},
+        ] if related else [])
+
+        def request(method, _path, body=None):
+            if method == 'PATCH':
+                if fail_save:
+                    raise RuntimeError('Notion rejected write')
+                if verify_save:
+                    page['properties'].update(body['properties'])
+            return copy.deepcopy(page)
+
+        def gh(path):
+            number = int(path.rsplit('/', 1)[1])
+            return {'html_url': f'https://github.com/team/repo/pull/{number}',
+                    'user': {'login': 'alice'}, 'merged_at': '2026-12-30T04:00:00Z' if merged[number] else None}
+
+        notion.request.side_effect = request
+        with patch.object(service, 'state_read', return_value=(None, {'targets': targets})), \
+             patch.object(service, 'gh', side_effect=gh), \
+             patch.object(service, 'reconcile') as reconcile, \
+             patch.object(service, 'ci_summary', return_value={'head': 'abc', 'checks': {}}), \
+             patch.object(service.listener, 'queue_feedback') as queue, \
+             patch('builtins.print') as printed:
+            reconcile.side_effect = lambda *args: {
+                'decision': 'unchanged', 'pr': args[3], 'state': 'open'}
+            result = service.scan(CONFIG, '/tmp/config', notion, dry_run)
+            if rerun:
+                result = service.scan(CONFIG, '/tmp/config', notion, dry_run) and result
+        queue.assert_not_called()
+        return result, page['properties']['상태']['status']['name'], notion, reconcile, printed
+
+    def test_completed_before_returning_to_daily_count_without_chat(self):
+        ok, status, notion, reconcile, printed = self.scan_case({1: True})
+        self.assertTrue(ok)
+        self.assertEqual(status, '완료됨')
+        self.assertEqual([c.args[0] for c in notion.request.call_args_list], ['GET', 'PATCH', 'GET'])
+        reconcile.assert_not_called()
+        self.assertIn('completed_merged_qa', str(printed.call_args_list))
+
+    def test_rerun_does_not_write_again_or_start_chat_even_with_stale_query(self):
+        for stale in (False, True):
+            with self.subTest(stale_query=stale):
+                ok, status, notion, reconcile, printed = self.scan_case(
+                    {1: True}, rerun=True, stale_query=stale)
+                self.assertTrue(ok)
+                self.assertEqual(status, '완료됨')
+                self.assertEqual(notion.pages.call_count, 2)
+                self.assertEqual([c.args[0] for c in notion.request.call_args_list].count('PATCH'), 1)
+                self.assertEqual(str(printed.call_args_list).count('completed_merged_qa'), 1)
+                reconcile.assert_not_called()
+
+    def test_all_part_prs_need_to_merge(self):
+        ok, status, notion, reconcile, _ = self.scan_case({1: True, 2: False}, related=(1, 2))
+        self.assertTrue(ok)
+        self.assertEqual(status, '리뷰 대기 중')
+        notion.request.assert_not_called()
+        self.assertEqual([c.args[3] for c in reconcile.call_args_list], [2])
+        ok, status, _, reconcile, _ = self.scan_case({1: True, 2: True}, related=(1, 2))
+        self.assertTrue(ok)
+        self.assertEqual(status, '완료됨')
+        reconcile.assert_not_called()
+
+    def test_missing_registration_for_related_pr_leaves_page_pending(self):
+        ok, status, notion, reconcile, _ = self.scan_case({1: True}, related=(1, 2))
+        self.assertFalse(ok)
+        self.assertEqual(status, '리뷰 대기 중')
+        self.assertEqual([c.args[0] for c in notion.request.call_args_list], ['GET'])
+        reconcile.assert_not_called()
+
+    def test_write_failure_and_unverified_write_do_not_claim_completion(self):
+        for kwargs in ({'fail_save': True}, {'verify_save': False}):
+            with self.subTest(kwargs=kwargs):
+                ok, status, _, reconcile, printed = self.scan_case({1: True}, **kwargs)
+                self.assertFalse(ok)
+                self.assertEqual(status, '리뷰 대기 중')
+                self.assertNotIn('completed_merged_qa', str(printed.call_args_list))
+                reconcile.assert_not_called()
+
+    def test_dry_run_identifies_merge_without_write(self):
+        ok, status, notion, reconcile, printed = self.scan_case({1: True}, dry_run=True)
+        self.assertTrue(ok)
+        self.assertEqual(status, '리뷰 대기 중')
+        self.assertEqual([c.args[0] for c in notion.request.call_args_list], ['GET'])
+        self.assertIn('would_complete_merged_qa', str(printed.call_args_list))
+        reconcile.assert_not_called()
 
 
 if __name__ == '__main__':
