@@ -12,8 +12,8 @@
 
 ## 이벤트와 권한
 
-- `rilog-ai-qa-review-gate.yml`: PR 생성·재개·새 커밋·라벨·Draft/Ready·리뷰 요청 변경과 수동 재검사에서 판정한다.
-- `rilog-ai-qa-review-events.yml`: 리뷰 제출·수정·승인 취소를 쓰기 권한 없는 신호로 받고, 완료 이벤트로 기본 브랜치의 게이트를 실행한다. fork 리뷰에도 PR 코드를 실행하거나 artifact를 신뢰하지 않는다.
+- `rilog-ai-qa-review-events.yml`: `pull_request`로 PR 생성·재개·새 커밋·라벨·Draft/Ready·리뷰 요청 변경을 받고, `pull_request_review`로 리뷰 제출·수정·승인 취소를 받는다. 신호에는 쓰기 권한이 없으며 PR 코드나 artifact를 읽지 않는다.
+- `rilog-ai-qa-review-gate.yml`: 신호 workflow가 끝나면 `workflow_run`으로 기본 브랜치의 판정 코드를 실행한다. 수동 재검사도 지원한다. 공개 저장소에서 기본 차단되는 `pull_request_target`은 쓰지 않는다. fork 이벤트에 PR 번호가 없으면 GitHub API에서 커밋과 연결된 PR을 찾는다.
 
 쓰기 권한이 있는 게이트는 기본 브랜치의 `.github/scripts`만 checkout하고 PR head·merge 코드를 실행하지 않는다. 권한은 저장소·PR 읽기와 커밋 상태 쓰기로 제한한다. 리뷰 이벤트 workflow의 이름·경로·이벤트 유형을 확인하고 실제 리뷰는 GitHub API로 다시 조회한다. PR 정보는 셸 명령에 삽입하지 않는다.
 
