@@ -8,6 +8,8 @@ import { buildPostDetailSelectionPath } from '@/shared/routes/app-routes';
 import { appendSearchParams } from '@/shared/routes/append-search-params';
 import CustomLink from '@/shared/ui/link/CustomLink';
 
+import { saveNotificationScrollPosition } from '../hooks/use-notification-scroll-restoration';
+
 import NotificationNavigationStatus from './NotificationNavigationStatus';
 
 interface NotificationCommentContentProps {
@@ -32,6 +34,7 @@ export default function NotificationCommentContent({
 			aria-label={`${post.title} 게시글의 댓글 보기`}
 			onClick={() => analytics.notificationItemOpened({ notification })}
 			onNavigate={() => {
+				saveNotificationScrollPosition();
 				if (!isRead) onRead(notification.id);
 			}}
 			className="mt-4 block min-w-0 after:absolute after:inset-0 after:z-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus-ring sm:ml-13"
