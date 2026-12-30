@@ -34,7 +34,7 @@ Python 3.11 이상, 로그인된 `gh`·`codex` CLI와 Notion QA 데이터 소스
 <Python 경로> scripts/qa-feedback-service.py scan --config <개인 설정 경로>
 ```
 
-`scan`은 Notion의 본인 소유 리뷰 대기 QA를 조회하고 현재 GitHub 피드백·PR 상태와 비교한다. CI 최신 head·검사 상태는 코드로 조회해 요약에만 남긴다. 검증된 단일 PR의 빈 Notion URL 속성만 보완하며 기존 값과 복수 PR은 건드리지 않는다. 새 피드백이나 PR 상태 변경만 해당 대화에 전달한다. 앱 시작이나 복귀에 별도 대기 프로세스를 띄우지 않는다. 변경이 없으면 `unchanged`, 동일 항목을 이미 전달했으면 `already_queued`, 새 전달은 `queued`를 출력하고 종료한다. 하위 QA 완료나 다음 이벤트를 기다리지 않는다.
+`scan`은 Notion의 본인 소유 리뷰 대기 QA를 조회하고 현재 GitHub 피드백·PR 상태와 비교한다. CI 최신 head·검사 상태는 코드로 조회해 요약에만 남긴다. 검증된 단일 PR의 빈 Notion URL 속성만 보완하며 기존 값과 복수 PR은 건드리지 않는다. 연결된 필수 PR이 모두 머지된 QA는 PR 속성·복수 PR 목록·등록 정보를 대조한 뒤 Notion `완료됨`으로 직접 갱신하고 다시 읽는다. 확인된 머지 건은 채팅에 전달하지 않는다. 일부만 머지된 경우 원본 QA는 미완료로 유지한다. 그 외 새 피드백이나 PR 상태 변경은 기존 경로를 유지한다. 앱 시작이나 복귀에 별도 대기 프로세스를 띄우지 않는다. 변경이 없으면 `unchanged`, 동일 항목을 이미 전달했으면 `already_queued`, 새 전달은 `queued`를 출력하고 종료한다. `completed_merged_qa`는 Notion 저장 후 재조회까지 확인된 경우에만 출력한다. 이후 일일 QA는 Notion을 새로 조회해 미완료를 센다. 하위 QA 완료나 다음 이벤트를 기다리지 않는다.
 
 채팅 재개·Notion 수정·PR 링크 수정 없이 비교 결과만 확인하려면 `--dry-run`을 사용한다.
 
