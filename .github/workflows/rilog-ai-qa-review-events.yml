@@ -2,15 +2,18 @@ name: Rilog AI QA Review Events
 
 # Read-only signal. The privileged gate reads fresh GitHub API data, not artifacts.
 on:
+  pull_request:
+    branches: [develop, production]
+    types: [opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review, converted_to_draft, review_requested, review_request_removed]
   pull_request_review:
     types: [submitted, edited, dismissed]
 
 permissions: {}
 
 jobs:
-  review-event:
-    name: Review event received
+  qa-event:
+    name: PR or review event received
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: echo 'Review event received; the approval gate will re-evaluate via GitHub API.'
+      - run: echo 'PR or review event received; the approval gate will re-evaluate via GitHub API.'
