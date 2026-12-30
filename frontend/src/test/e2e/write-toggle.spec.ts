@@ -513,14 +513,10 @@ for (const source of ['슬래시로 만든', '기존'] as const) {
 
 		const title = toggleTitle(page, 'target');
 		const wrapper = title.locator('.bn-toggle-wrapper');
-		const titleText = title.getByText(text, { exact: true });
 		await expect(wrapper).toHaveAttribute('data-show-children', 'true');
 		await title.getByRole('button', { name: '', exact: true }).click();
 		await expect(wrapper).toHaveAttribute('data-show-children', 'false');
-		const box = await titleText.boundingBox();
-		if (!box) throw new Error('토글 제목을 찾을 수 없습니다.');
-		await titleText.click({ position: { x: box.width - 1, y: box.height / 2 } });
-		const before = await snapshot(editor);
+		const before = await select(editor, text.length);
 		expect(before.doc[0].children.map((child) => child.content)).toEqual(childTexts.map(plain));
 
 		await page.keyboard.press('Enter');
