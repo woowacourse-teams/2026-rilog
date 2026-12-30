@@ -730,8 +730,19 @@ test('N9/N11 390px 중첩 토글의 안내는 첫 자식 줄에 고정되고 포
 	const { caret, placeholder } = await expectPlaceholderByCaret(page, 'target');
 	const empty = await textBox(guide);
 	expectNextLine(empty, placeholder);
-	expect(empty.x).toBeGreaterThanOrEqual(0);
-	expect(empty.right).toBeLessThanOrEqual(390);
+	// Range includes text hidden by ellipsis; constrain the visible, clickable button instead.
+	const guideBounds = await guide.evaluate((element) => {
+		const { x, right } = element.getBoundingClientRect();
+		return { x, right };
+	});
+	const editorBounds = await page.getByRole('textbox', { name: '게시글 내용' }).evaluate((element) => {
+		const { x, right } = element.getBoundingClientRect();
+		return { x, right };
+	});
+	expect(guideBounds.x).toBeGreaterThanOrEqual(editorBounds.x);
+	expect(guideBounds.right).toBeLessThanOrEqual(editorBounds.right);
+	expect(guideBounds.x).toBeGreaterThanOrEqual(0);
+	expect(guideBounds.right).toBeLessThanOrEqual(390);
 	await expect(guide).toBeInViewport({ ratio: 1 });
 	await guide.hover();
 	await expect(guide).toBeInViewport({ ratio: 1 });
@@ -754,6 +765,8 @@ test('N9/N11 390px 중첩 토글의 안내는 첫 자식 줄에 고정되고 포
 	expect(typed.bottom).toBeGreaterThan(childText.top);
 	await testInfo.attach('자리 표시와 자식 줄 위치', {
 		body: JSON.stringify({
+			guideBounds,
+			editorBounds,
 			caretX: caret.x,
 			placeholderX: placeholder.x,
 			emptyGuideX: empty.x,
