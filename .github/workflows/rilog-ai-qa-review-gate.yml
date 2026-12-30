@@ -1,9 +1,6 @@
 name: Rilog AI QA Review Gate
 
 on:
-  pull_request_target:
-    branches: [develop, production]
-    types: [opened, reopened, synchronize, labeled, unlabeled, edited, ready_for_review, converted_to_draft, review_requested, review_request_removed]
   workflow_run:
     workflows: [Rilog AI QA Review Events]
     types: [completed]
@@ -20,7 +17,7 @@ permissions:
   statuses: write
 
 concurrency:
-  group: ai-qa-review-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.pr_number }}
+  group: ai-qa-review-${{ github.event.workflow_run.head_sha || inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:

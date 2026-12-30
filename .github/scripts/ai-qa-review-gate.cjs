@@ -64,24 +64,27 @@ function relevant(pull, repo) {
     && pull.base.repo.full_name.toLowerCase() === repo.toLowerCase();
 }
 
+function isQaSignal(run) {
+  return run?.path === '.github/workflows/rilog-ai-qa-review-events.yml'
+    && ['pull_request', 'pull_request_review'].includes(run.event);
+}
+
 async function eventPullNumbers(github, context) {
   if (context.eventName === 'workflow_dispatch') {
     const number = Number(context.payload.inputs.pr_number);
     if (!Number.isSafeInteger(number) || number <= 0) throw new Error('유효한 PR 번호가 필요합니다.');
     return [number];
   }
-  if (context.eventName === 'pull_request_target') return [context.payload.pull_request.number];
   const run = context.payload.workflow_run;
-  if (context.eventName !== 'workflow_run' || run.event !== 'pull_request_review'
-      || run.path !== '.github/workflows/rilog-ai-qa-review-events.yml') {
-    throw new Error('승인된 리뷰 이벤트 workflow가 아닙니다.');
+  if (context.eventName !== 'workflow_run' || !isQaSignal(run)) {
+    throw new Error('승인된 PR·리뷰 이벤트 workflow가 아닙니다.');
   }
-  if (run.pull_requests.length) return run.pull_requests.map((pull) => pull.number);
-  // Some fork review runs omit pull_requests. Resolve via GitHub, never artifacts or PR code.
+  if (run.pull_requests?.length) return run.pull_requests.map((pull) => pull.number);
+  // Fork runs can omit pull_requests. Resolve via GitHub, never artifacts or PR code.
   const pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
     ...context.repo, commit_sha: run.head_sha, per_page: 100,
   });
-  if (!pulls.length) throw new Error('리뷰 이벤트의 PR 연결을 확인하지 못했습니다.');
+  if (!pulls.length) throw new Error('PR·리뷰 이벤트의 PR 연결을 확인하지 못했습니다.');
   return pulls.map((pull) => pull.number);
 }
 
@@ -149,7 +152,9 @@ async function run(args) {
   const { github, context } = args;
   // Invalidate an earlier success before API discovery. Otherwise an API outage on
   // a dismissal event could leave the previous successful status untouched.
-  const eventSha = context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha;
+  const signal = context.payload.workflow_run;
+  const eventSha = context.eventName === 'workflow_run' && isQaSignal(signal)
+    ? signal.head_sha : null;
   const knownSha = /^[a-f0-9]{40}$/i.test(eventSha || '') ? eventSha : null;
   const publish = (state, description) => github.rest.repos.createCommitStatus({
     ...context.repo, sha: knownSha, context: STATUS_CONTEXT, state, description,

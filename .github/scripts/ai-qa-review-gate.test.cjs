@@ -79,6 +79,10 @@ test('전체 변경 파일을 확보하지 못하면 통과시키지 않는다',
   assert.throws(() => evaluate(pull({ changed_files: 3001 }), files, []), /전체 변경 파일/);
 });
 
+function qaSignal(event, pull_requests = [], head_sha) {
+  return { event, path: '.github/workflows/rilog-ai-qa-review-events.yml', pull_requests, head_sha };
+}
+
 function harness(pulls = [pull()], reviews = []) {
   const statuses = [];
   const endpoints = { listFiles: 'files', listReviews: 'reviews' };
@@ -98,8 +102,8 @@ function harness(pulls = [pull()], reviews = []) {
   const summary = { addHeading() { return this; }, addRaw() { return this; }, async write() {} };
   const failures = [];
   const core = { summary, setFailed: (message) => failures.push(message) };
-  const context = { repo: { owner: 'team', repo: 'repo' }, eventName: 'pull_request_target',
-    payload: { pull_request: { number: pulls[0].number } }, runId: 1, serverUrl: 'https://github.com' };
+  const context = { repo: { owner: 'team', repo: 'repo' }, eventName: 'workflow_run',
+    payload: { workflow_run: qaSignal('pull_request', [{ number: pulls[0].number }]) }, runId: 1, serverUrl: 'https://github.com' };
   return { github, core, context, statuses, failures };
 }
 
@@ -126,7 +130,7 @@ test('리뷰 조회 실패는 오류 상태로 닫힌다', async () => {
 
 test('첫 PR 조회부터 실패해도 이벤트 SHA의 이전 성공을 무효화한다', async () => {
   const h = harness();
-  h.context.payload.pull_request.head = { sha: 'a'.repeat(40) };
+  h.context.payload.workflow_run.head_sha = 'a'.repeat(40);
   h.github.rest.pulls.get = async () => { throw new Error('API unavailable'); };
   await assert.rejects(run(h), /API unavailable/);
   assert.deepEqual(h.statuses.map((status) => status.state), ['pending', 'error']);
@@ -145,7 +149,7 @@ test('리뷰 신호는 승인된 workflow 경로만 사용한다', async () => {
   const h = harness();
   h.context.eventName = 'workflow_run';
   h.context.payload = { workflow_run: { event: 'pull_request_review', path: 'other.yml', pull_requests: [] } };
-  await assert.rejects(eventPullNumbers(h.github, h.context), /승인된 리뷰 이벤트/);
+  await assert.rejects(eventPullNumbers(h.github, h.context), /승인된 PR·리뷰 이벤트/);
 });
 
 test('fork 리뷰 이벤트에 PR 목록이 없으면 API로 연결을 확인한다', async () => {
@@ -163,4 +167,26 @@ test('수동 재검사는 양의 정수 PR 번호만 받는다', async () => {
   assert.deepEqual(await eventPullNumbers(h.github, h.context), [12]);
   h.context.payload.inputs.pr_number = '0';
   await assert.rejects(eventPullNumbers(h.github, h.context));
+});
+
+test('PR 변경 신호에서 라벨 없는 PR의 현재 head에 성공 상태를 기록한다', async () => {
+  const h = harness([pull({ labels: [], head: { sha: 'b'.repeat(40) } })]);
+  h.context.payload.workflow_run.head_sha = 'a'.repeat(40);
+  await run(h);
+  assert.deepEqual(h.statuses.map(({ sha, state }) => [sha, state]), [
+    ['a'.repeat(40), 'pending'], ['b'.repeat(40), 'pending'], ['b'.repeat(40), 'success'],
+  ]);
+});
+
+test('fork PR 변경 신호에 PR 목록이 없으면 API에서 확인한다', async () => {
+  const h = harness();
+  h.context.payload.workflow_run = qaSignal('pull_request', [], 'head-sha');
+  assert.deepEqual(await eventPullNumbers(h.github, h.context), [10]);
+});
+
+test('승인된 경로라도 PR·리뷰 이외 이벤트에는 상태를 기록하지 않는다', async () => {
+  const h = harness();
+  h.context.payload.workflow_run = qaSignal('push', [{ number: 10 }], 'a'.repeat(40));
+  await assert.rejects(run(h), /승인된 PR·리뷰 이벤트/);
+  assert.deepEqual(h.statuses, []);
 });
