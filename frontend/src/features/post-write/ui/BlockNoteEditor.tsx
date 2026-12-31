@@ -37,6 +37,7 @@ import { preserveEditorDelete } from '../lib/preserve-editor-delete';
 import { preserveEditorEnter } from '../lib/preserve-editor-enter';
 import { preserveEditorTabFocus } from '../lib/preserve-editor-tab-focus';
 import { getRecentCodeLanguage } from '../lib/recent-code-language';
+import { selectCodeBlock } from '../lib/select-code-block';
 import { showUploadBlockError } from '../lib/show-upload-block-error';
 import { slashMenuDictionary } from '../lib/slash-menu-dictionary';
 import { updateMediaUrlWithoutHistory } from '../lib/update-media-url-without-history';
@@ -232,6 +233,7 @@ export default function BlockNoteEditor({
 				preserveEditorEnter(),
 				preserveEditorDelete(),
 				preserveEditorTabFocus(),
+				selectCodeBlock(),
 				reserveToggleCreationForSlashMenu(),
 				limitEditorHeadingTransactions(),
 			],
