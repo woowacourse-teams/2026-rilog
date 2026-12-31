@@ -57,7 +57,7 @@ export default function PostEditor({
 				openPublishSettings: publication.open,
 			})}
 
-			<main className="mx-auto w-full max-w-2xl pt-10 pb-[calc(6.5rem+env(safe-area-inset-bottom))] min-[512px]:pb-10 sm:py-16">
+			<main className="mx-auto w-[calc(100%-3rem)] max-w-2xl pt-10 pb-[calc(6.5rem+env(safe-area-inset-bottom))] min-[512px]:pb-10 sm:py-16">
 				<div className="min-h-136">
 					<PostTitleField
 						value={postDocument.title}

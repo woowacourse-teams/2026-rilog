@@ -513,14 +513,10 @@ for (const source of ['슬래시로 만든', '기존'] as const) {
 
 		const title = toggleTitle(page, 'target');
 		const wrapper = title.locator('.bn-toggle-wrapper');
-		const titleText = title.getByText(text, { exact: true });
 		await expect(wrapper).toHaveAttribute('data-show-children', 'true');
 		await title.getByRole('button', { name: '', exact: true }).click();
 		await expect(wrapper).toHaveAttribute('data-show-children', 'false');
-		const box = await titleText.boundingBox();
-		if (!box) throw new Error('토글 제목을 찾을 수 없습니다.');
-		await titleText.click({ position: { x: box.width - 1, y: box.height / 2 } });
-		const before = await snapshot(editor);
+		const before = await select(editor, text.length);
 		expect(before.doc[0].children.map((child) => child.content)).toEqual(childTexts.map(plain));
 
 		await page.keyboard.press('Enter');
@@ -730,8 +726,19 @@ test('N9/N11 390px 중첩 토글의 안내는 첫 자식 줄에 고정되고 포
 	const { caret, placeholder } = await expectPlaceholderByCaret(page, 'target');
 	const empty = await textBox(guide);
 	expectNextLine(empty, placeholder);
-	expect(empty.x).toBeGreaterThanOrEqual(0);
-	expect(empty.right).toBeLessThanOrEqual(390);
+	// Range includes text hidden by ellipsis; constrain the visible, clickable button instead.
+	const guideBounds = await guide.evaluate((element) => {
+		const { x, right } = element.getBoundingClientRect();
+		return { x, right };
+	});
+	const editorBounds = await page.getByRole('textbox', { name: '게시글 내용' }).evaluate((element) => {
+		const { x, right } = element.getBoundingClientRect();
+		return { x, right };
+	});
+	expect(guideBounds.x).toBeGreaterThanOrEqual(editorBounds.x);
+	expect(guideBounds.right).toBeLessThanOrEqual(editorBounds.right);
+	expect(guideBounds.x).toBeGreaterThanOrEqual(0);
+	expect(guideBounds.right).toBeLessThanOrEqual(390);
 	await expect(guide).toBeInViewport({ ratio: 1 });
 	await guide.hover();
 	await expect(guide).toBeInViewport({ ratio: 1 });
@@ -754,6 +761,8 @@ test('N9/N11 390px 중첩 토글의 안내는 첫 자식 줄에 고정되고 포
 	expect(typed.bottom).toBeGreaterThan(childText.top);
 	await testInfo.attach('자리 표시와 자식 줄 위치', {
 		body: JSON.stringify({
+			guideBounds,
+			editorBounds,
 			caretX: caret.x,
 			placeholderX: placeholder.x,
 			emptyGuideX: empty.x,
