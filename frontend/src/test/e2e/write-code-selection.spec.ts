@@ -39,3 +39,29 @@ test('일반 문단의 전체 선택은 코드와 앞뒤 본문을 포함한다'
 	expect(selected).toContain(code);
 	expect(selected).toContain('after');
 });
+
+// Chromium CDP drives native composition events; this does not emulate a physical OS IME.
+for (const action of ['commit', 'cancel'] as const) {
+	test(`코드 전체 선택 후 한글 조합을 ${action}하면 문서와 화면을 일치시키고 실행 취소한다`, async ({ page }) => {
+		const editor = await openDraft(page, [
+			paragraph('before', 'before'),
+			{ id: 'target', type: 'codeBlock', props: { language: 'javascript' }, content: code },
+			paragraph('after', 'after'),
+		]);
+		const before = await select(editor, 6);
+		await page.keyboard.press('ControlOrMeta+a');
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.imeSetComposition', { text: 'ㄱ', selectionStart: 1, selectionEnd: 1 });
+		await cdp.send('Input.imeSetComposition', { text: '가', selectionStart: 1, selectionEnd: 1 });
+		if (action === 'commit') await cdp.send('Input.insertText', { text: '가' });
+		else await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+		const content = action === 'commit' ? [{ type: 'text', text: '가', styles: {} }] : [];
+		await expect
+			.poll(async () => (await snapshot(editor)).doc)
+			.toEqual([before.doc[0], { ...before.doc[1], content }, before.doc[2]]);
+		await expect(page.locator('[data-id="target"] pre')).toHaveText(action === 'commit' ? '가' : '');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(async () => (await snapshot(editor)).doc).toEqual(before.doc);
+		await cdp.detach();
+	});
+}
