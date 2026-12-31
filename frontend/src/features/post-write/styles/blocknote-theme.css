@@ -254,6 +254,11 @@
 	padding-top: 0.75rem;
 }
 
+/* Keep native text/IME replacement inside the code contentDOM instead of removing the inline wrapper. */
+.post-write-blocknote .bn-block-content[data-content-type='codeBlock'] > pre > code {
+	display: block;
+}
+
 .post-write-blocknote .bn-block-content[data-content-type='codeBlock'] > .mermaid-diagram {
 	width: auto;
 	margin: 0 1.5rem 1.5rem;

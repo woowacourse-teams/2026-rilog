@@ -50,6 +50,9 @@ importers:
       posthog-js:
         specifier: 1.418.10
         version: 1.418.10
+      prosemirror-state:
+        specifier: 1.4.4
+        version: 1.4.4
       react:
         specifier: 19.3.0
         version: 19.3.0
