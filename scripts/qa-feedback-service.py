@@ -5,12 +5,14 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
+from uuid import UUID
 
 from qa_feedback import (Notion, checkpoint, config_load, register, reconcile,
-                         snapshot, state_read, target_validate)
+                         gh, page_lock, snapshot, state_read, target_validate)
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('qa_listener', ROOT / 'scripts/qa-feedback-listener.py')
@@ -26,7 +28,6 @@ def fill_missing_pr_link(config, notion, page, targets, dry_run):
     number = targets[0]['pr']
     prefix = f'https://github.com/{config["repo"]}/pull/'
     url = prefix + str(number)
-    from qa_feedback import gh
     pull = gh(f'repos/{config["repo"]}/pulls/{number}')
     if pull.get('html_url') != url or pull.get('user', {}).get('login', '').lower() != config['owner'].lower():
         raise ValueError('PR does not match the registered author and repository')
@@ -55,11 +56,103 @@ def ci_summary(config, number):
     return {'head': info['headRefOid'], 'checks': counts}
 
 
+WAITING = '리뷰 대기 중'
+COMPLETE = '완료됨'
+
+
+def is_owned_review_page(config, page):
+    props = page['properties']
+    user = UUID(config['notion_user_id'])
+    assignees = props['담당자']['people']
+    owners = assignees or props['생성자']['people']
+    return (props['상태']['status']['name'] == WAITING
+            and any(UUID(person['id']) == user for person in owners))
+
+
+def linked_prs(config, notion, page):
+    """Require agreement between the Notion page links and the registered targets."""
+    pattern = re.compile(r'https://github\.com/' + re.escape(config['repo']) + r'/pull/([1-9]\d*)(?=$|[\s)>?#])')
+    prop = page['properties']['PR']
+    url = prop.get('url')
+    primary = pattern.fullmatch(url) if prop['type'] == 'url' and url else None
+    if not primary:
+        raise ValueError('Missing or invalid representative PR')
+
+    def fragments(block):
+        value = block[block['type']]
+        for rich in value.get('rich_text', []):
+            raw = rich.get('text', {})
+            yield rich.get('plain_text') or raw.get('content', '')
+            yield rich.get('href') or (raw.get('link') or {}).get('url', '')
+        yield value.get('url', '')
+
+    def collect(block):
+        numbers = {int(match) for part in fragments(block) for match in pattern.findall(part)}
+        if block.get('has_children'):
+            for child in notion.children(block['id']):
+                numbers.update(collect(child))
+        return numbers
+
+    related = set()
+    in_section = False
+    found = False
+    for block in notion.children(page['id']):
+        kind = block['type']
+        title = ''.join(part for part in fragments(block)).strip()
+        if title.rstrip(':') == '관련 PR':
+            if found:
+                raise ValueError('Duplicate related PR section')
+            found = in_section = True
+            related.update(collect(block))
+        elif kind.startswith('heading_') or title == '자동화 실행 기록' or kind == 'code':
+            in_section = False
+        elif in_section:
+            related.update(collect(block))
+    number = int(primary[1])
+    if found and number not in related:
+        raise ValueError('Related PR section does not include the representative PR')
+    return related if found else {number}
+
+
+def sync_merged_prs(config, notion, page, targets, dry_run=False):
+    """Apply merged lifecycle state before counting, without scheduling Codex."""
+    numbers = {target['pr'] for target in targets}
+    merged = set()
+    for number in sorted(numbers):
+        pull = gh(f'repos/{config["repo"]}/pulls/{number}')
+        if (pull.get('html_url') != f'https://github.com/{config["repo"]}/pull/{number}'
+                or pull.get('user', {}).get('login', '').lower() != config['owner'].lower()):
+            raise ValueError('PR no longer matches repository and author')
+        if pull.get('merged_at'):
+            merged.add(number)
+    if not numbers or merged != numbers:
+        return merged, None
+
+    page_id = page['id']
+    path = f'/pages/{page_id}'
+    with page_lock(page_id):
+        latest = notion.request('GET', path)
+        if not is_owned_review_page(config, latest):
+            return merged, None
+        _, state = state_read(notion, page_id)
+        for target in state['targets']:
+            target_validate(config, target)
+        if {target['pr'] for target in state['targets']} != numbers or linked_prs(config, notion, latest) != numbers:
+            raise ValueError('Notion PR links and registered targets differ')
+        if dry_run:
+            return merged, 'would_complete_merged_qa'
+        notion.request('PATCH', path, {'properties': {'상태': {'status': {'name': COMPLETE}}}})
+        if notion.request('GET', path)['properties']['상태']['status']['name'] != COMPLETE:
+            raise ValueError('QA completion could not be verified after writing')
+    return merged, 'completed_merged_qa'
+
+
 def scan(config, config_path, notion, dry_run=False):
     failed = False
     enqueue = lambda thread, pr, page, ids: listener.queue_feedback(
         thread, pr, page, ids, config_path=str(config_path))
-    for page in notion.pages(config):
+    # Finish pagination before changing statuses used by the query filter.
+    for page in list(notion.pages(config)):
         try:
             _, state = state_read(notion, page['id'])
             targets = state['targets']
@@ -70,10 +163,16 @@ def scan(config, config_path, notion, dry_run=False):
             eligible = [t for t in targets if t.get('owner', '').lower() == config['owner'].lower()]
             for target in eligible:
                 target_validate(config, target)
+            merged = set()
             if len(eligible) == len(targets):
                 fill_missing_pr_link(config, notion, page, eligible, dry_run)
+                merged, decision = sync_merged_prs(config, notion, page, eligible, dry_run)
+                if decision:
+                    print(json.dumps({'decision': decision, 'page': page['id'], 'prs': sorted(merged)}), flush=True)
             for target in eligible:
                 number = target['pr']
+                if number in merged:
+                    continue
                 result = reconcile(config, notion, page['id'], number, enqueue, dry_run)
                 try:
                     result['ci'] = ci_summary(config, number)
