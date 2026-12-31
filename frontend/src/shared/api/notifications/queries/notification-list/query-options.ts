@@ -30,7 +30,9 @@ export const notificationListQueryOptions = ({
 				: undefined;
 		},
 		staleTime: 0,
-		gcTime: 0,
+		// Keep loaded pages available for history scroll restoration, even after a long read.
+		// AuthenticatedQueryCacheSubscriber clears these on logout/session changes.
+		gcTime: Infinity,
 		refetchOnMount: 'always',
 		retry: false,
 	});

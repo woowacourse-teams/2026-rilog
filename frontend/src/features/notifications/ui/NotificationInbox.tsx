@@ -11,6 +11,7 @@ import { useNotificationListQuery } from '@/shared/api/notifications/queries/not
 import { useNotificationUnreadCountQuery } from '@/shared/api/notifications/queries/unread-count/use-query';
 import Button from '@/shared/ui/button/Button';
 
+import { useNotificationScrollRestoration } from '../hooks/use-notification-scroll-restoration';
 import { mapNotifications } from '../lib/map-notifications';
 
 import NotificationList from './NotificationList';
@@ -37,6 +38,8 @@ export default function NotificationInbox() {
 		const unique = new Map(mapped.map((notification) => [notification.id, notification]));
 		return Array.from(unique.values());
 	}, [query.data?.pages]);
+
+	useNotificationScrollRestoration(isInitialized && isAuthenticated && notifications.length > 0);
 
 	const handleRead = (id: number) => markRead.mutate(id);
 
